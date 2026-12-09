@@ -66,5 +66,7 @@ it fails loudly if `docs/i18n/` and that list ever disagree.
   junction may be stored — that's what makes the endless camera free.
 - **All randomness flows through the injected RNG.** A seeded run must be reproducible;
   the soak test depends on it.
-- Canvas calls live only in `render.ts`; the simulation must stay runnable headlessly.
+- Canvas calls live only in `render.ts` and `raster.ts` (the caches); the simulation must
+  stay runnable headlessly. Anything cached must be painted by the same function the
+  uncached renderer uses, so the two paths cannot drift apart.
 - New behaviours need an invariant test, not just a screenshot.

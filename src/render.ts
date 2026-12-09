@@ -3,6 +3,7 @@
  * state, holds none of its own (palette aside), and is the only module that
  * touches canvas APIs.
  */
+import type { RasterCache } from './raster';
 import type { Aircraft, Cloud } from './sky';
 import { CLOUD_SHAPES } from './sky';
 import type { Agent, Incident, Viewport } from './traffic';
@@ -72,7 +73,9 @@ export const PALETTE_LIGHT: Palette = {
 
 const PARKED_COLORS = ['#64748b', '#7c6f9c', '#9c6f6f', '#6f9c84', '#9c916f'];
 
-type Ctx = CanvasRenderingContext2D;
+/** Every drawing helper works on an on-screen or an offscreen context alike. */
+export type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+type Ctx = Ctx2D;
 
 /** Rounded rectangle path. */
 function rr(c: Ctx, x: number, y: number, w: number, h: number, r: number): void {
@@ -256,13 +259,21 @@ function headingAngle(a: Agent): number {
   return a.axis === 'h' ? (a.dir > 0 ? 0 : Math.PI) : a.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
 }
 
-function drawArrow(c: Ctx, a: Agent): void {
-  const { px, py } = agentDrawPos(a);
-  c.save();
-  c.translate(px, py);
-  c.rotate(headingAngle(a));
-  c.fillStyle = a.color;
-  c.shadowColor = a.color;
+/**
+ * Half the side of the square a car's sprite occupies, in CSS px: the arrow
+ * reaches 6.5 px from its centre and the glow (a 9-device-px shadow blur, which
+ * the canvas never scales with the transform) fades out within ~14 px of it.
+ */
+export const ARROW_SPRITE_HALF = 21;
+
+/**
+ * Paint one car — the arrow and its glow — pointing along +x at the origin of
+ * the current transform. The direct renderer and the cached sprite both come
+ * from here, so the two can't drift apart.
+ */
+export function paintArrow(c: Ctx, color: string): void {
+  c.fillStyle = color;
+  c.shadowColor = color;
   c.shadowBlur = 9;
   c.beginPath();
   c.moveTo(6.5, 0);
@@ -271,7 +282,41 @@ function drawArrow(c: Ctx, a: Agent): void {
   c.lineTo(-4.5, 4);
   c.closePath();
   c.fill();
+}
+
+function drawArrow(c: Ctx, a: Agent): void {
+  const { px, py } = agentDrawPos(a);
+  c.save();
+  c.translate(px, py);
+  c.rotate(headingAngle(a));
+  paintArrow(c, a.color);
   c.restore();
+}
+
+/**
+ * Cars from cached sprites: one `drawImage` per car instead of a shadowed fill,
+ * which makes the canvas blur every arrow on every frame. The sprite is placed
+ * with a single `setTransform` (device scale × world offset × heading), so no
+ * save/restore per car either.
+ */
+function drawArrowsCached(
+  c: Ctx,
+  agents: readonly Agent[],
+  cache: RasterCache,
+  offX: number,
+  offY: number,
+): void {
+  const dpr = cache.dpr;
+  for (const a of agents) {
+    const sprite = cache.arrowSprite(a.color);
+    const { px, py } = agentDrawPos(a);
+    const angle = headingAngle(a);
+    const cos = Math.cos(angle) * dpr;
+    const sin = Math.sin(angle) * dpr;
+    c.setTransform(cos, sin, -sin, cos, px * dpr - offX, py * dpr - offY);
+    c.drawImage(sprite.canvas, -sprite.half, -sprite.half, sprite.half * 2, sprite.half * 2);
+  }
+  c.setTransform(dpr, 0, 0, dpr, -offX, -offY);
 }
 
 function drawIncidents(c: Ctx, incidents: readonly Incident[]): void {
@@ -295,20 +340,50 @@ function drawIncidents(c: Ctx, incidents: readonly Incident[]): void {
   }
 }
 
+/**
+ * Paint one cloud — its soft blobs, each a radial gradient — centred at
+ * (`x`, `y`). Shared by the direct renderer and the cached sprite.
+ */
+export function paintCloud(
+  c: Ctx,
+  pal: Palette,
+  cl: Pick<Cloud, 'r' | 'alpha' | 'shape'>,
+  x: number,
+  y: number,
+): void {
+  for (const [ox, oy, rf] of CLOUD_SHAPES[cl.shape] ?? []) {
+    const bx = x + ox * cl.r;
+    const by = y + oy * cl.r;
+    const r = cl.r * rf;
+    const g = c.createRadialGradient(bx, by, 0, bx, by, r);
+    g.addColorStop(0, `rgba(${pal.cloud}, ${cl.alpha * pal.cloudAlpha})`);
+    g.addColorStop(1, `rgba(${pal.cloud}, 0)`);
+    c.fillStyle = g;
+    c.beginPath();
+    c.arc(bx, by, r, 0, Math.PI * 2);
+    c.fill();
+  }
+}
+
 function drawClouds(c: Ctx, pal: Palette, clouds: readonly Cloud[]): void {
+  for (const cl of clouds) paintCloud(c, pal, cl, cl.x, cl.y);
+}
+
+/**
+ * Clouds from cached sprites. Source-over is associative, so a cloud's blobs
+ * composited once into a transparent sprite and then laid over the city give
+ * the same pixels as laying each blob over the city — minus a radial gradient
+ * per blob per frame, which is where most of the old frame went.
+ */
+function drawCloudsCached(
+  c: Ctx,
+  pal: Palette,
+  clouds: readonly Cloud[],
+  cache: RasterCache,
+): void {
   for (const cl of clouds) {
-    for (const [ox, oy, rf] of CLOUD_SHAPES[cl.shape] ?? []) {
-      const bx = cl.x + ox * cl.r;
-      const by = cl.y + oy * cl.r;
-      const r = cl.r * rf;
-      const g = c.createRadialGradient(bx, by, 0, bx, by, r);
-      g.addColorStop(0, `rgba(${pal.cloud}, ${cl.alpha * pal.cloudAlpha})`);
-      g.addColorStop(1, `rgba(${pal.cloud}, 0)`);
-      c.fillStyle = g;
-      c.beginPath();
-      c.arc(bx, by, r, 0, Math.PI * 2);
-      c.fill();
-    }
+    const s = cache.cloudSprite(cl, pal);
+    c.drawImage(s.canvas, cl.x + s.x, cl.y + s.y, s.width, s.height);
   }
 }
 
@@ -416,42 +491,56 @@ function drawAircraft(c: Ctx, pal: Palette, aircraft: Aircraft | null): void {
   c.restore();
 }
 
-export interface Scene {
-  agents: readonly Agent[];
-  incidents: readonly Incident[];
-  clouds: readonly Cloud[];
-  aircraft: Aircraft | null;
-  elapsed: number;
+/** Grid lines/cells touching a world rectangle, with a one-cell margin. */
+function cellRange(rect: Viewport): { i0: number; i1: number; j0: number; j1: number } {
+  return {
+    i0: Math.floor(rect.left / CELL) - 1,
+    i1: Math.floor((rect.left + rect.width) / CELL) + 1,
+    j0: Math.floor(rect.top / CELL) - 1,
+    j1: Math.floor((rect.top + rect.height) / CELL) + 1,
+  };
 }
 
-/** Draw one full frame (world + traffic + sky) for the given viewport. */
-export function renderFrame(c: Ctx, pal: Palette, view: Viewport, scene: Scene): void {
+/** One dash + one gap of the centre line, in px. */
+const DASH_PERIOD = 18;
+
+/**
+ * The static city inside a world rectangle — ground, roads, centre lines,
+ * blocks, roundabouts, parked cars: everything that never changes for a given
+ * palette. Draws every element that touches `rect` and nothing else, so the
+ * result is the same whether `rect` is the whole view or one cached tile.
+ *
+ * Expects the context already in world coordinates.
+ */
+export function drawStaticLayer(c: Ctx, pal: Palette, rect: Viewport): void {
   c.fillStyle = pal.bg;
-  c.fillRect(0, 0, view.width, view.height);
+  c.fillRect(rect.left, rect.top, rect.width, rect.height);
 
-  c.save();
-  c.translate(-view.left, -view.top);
-
-  const i0 = Math.floor(view.left / CELL) - 1;
-  const i1 = Math.floor((view.left + view.width) / CELL) + 1;
-  const j0 = Math.floor(view.top / CELL) - 1;
-  const j1 = Math.floor((view.top + view.height) / CELL) + 1;
+  const { i0, i1, j0, j1 } = cellRange(rect);
+  const top = rect.top - CELL;
+  const bottom = rect.top + rect.height + CELL;
+  const left = rect.left - CELL;
+  const right = rect.left + rect.width + CELL;
 
   // Roads (varying widths).
   c.fillStyle = pal.road;
   for (let i = i0; i <= i1; i += 1) {
     const w = roadWidth(roadInfo('v', i));
-    c.fillRect(i * CELL - w / 2, view.top - CELL, w, view.height + CELL * 2);
+    c.fillRect(i * CELL - w / 2, top, w, bottom - top);
   }
   for (let j = j0; j <= j1; j += 1) {
     const w = roadWidth(roadInfo('h', j));
-    c.fillRect(view.left - CELL, j * CELL - w / 2, view.width + CELL * 2, w);
+    c.fillRect(left, j * CELL - w / 2, right - left, w);
   }
 
-  // Centre lines for two-way roads.
+  // Centre lines for two-way roads. Each line starts on a whole dash period of
+  // the world, so the dashes belong to the road: they scroll with it, and two
+  // tiles drawing the same line agree on where every dash falls.
   c.strokeStyle = pal.line;
   c.lineWidth = 1;
-  c.setLineDash([9, 9]);
+  c.setLineDash([DASH_PERIOD / 2, DASH_PERIOD / 2]);
+  const dashTop = Math.floor(top / DASH_PERIOD) * DASH_PERIOD;
+  const dashLeft = Math.floor(left / DASH_PERIOD) * DASH_PERIOD;
   const axes: Array<[Axis, number, number]> = [
     ['v', i0, i1],
     ['h', j0, j1],
@@ -461,11 +550,11 @@ export function renderFrame(c: Ctx, pal: Palette, view: Viewport, scene: Scene):
       if (roadInfo(axis, k).oneWay) continue;
       c.beginPath();
       if (axis === 'v') {
-        c.moveTo(k * CELL, view.top - CELL);
-        c.lineTo(k * CELL, view.top + view.height + CELL);
+        c.moveTo(k * CELL, dashTop);
+        c.lineTo(k * CELL, bottom);
       } else {
-        c.moveTo(view.left - CELL, k * CELL);
-        c.lineTo(view.left + view.width + CELL, k * CELL);
+        c.moveTo(dashLeft, k * CELL);
+        c.lineTo(right, k * CELL);
       }
       c.stroke();
     }
@@ -475,14 +564,75 @@ export function renderFrame(c: Ctx, pal: Palette, view: Viewport, scene: Scene):
   for (let i = i0; i <= i1; i += 1) for (let j = j0; j <= j1; j += 1) drawBlock(c, pal, i, j);
   for (let i = i0; i <= i1; i += 1) for (let j = j0; j <= j1; j += 1) drawRoundabout(c, pal, i, j);
   for (let i = i0; i <= i1; i += 1) for (let j = j0; j <= j1; j += 1) drawParked(c, i, j);
+}
+
+/**
+ * A viewport moved onto whole device pixels. The cached city is blitted at
+ * integer offsets (anything else resamples, and every edge goes soft), so the
+ * cars, lights and any overlay have to be drawn from the same snapped camera
+ * to stay glued to the roads under them.
+ */
+export function snapView(view: Viewport, dpr: number): Viewport {
+  return {
+    left: Math.round(view.left * dpr) / dpr,
+    top: Math.round(view.top * dpr) / dpr,
+    width: view.width,
+    height: view.height,
+  };
+}
+
+export interface Scene {
+  agents: readonly Agent[];
+  incidents: readonly Incident[];
+  clouds: readonly Cloud[];
+  aircraft: Aircraft | null;
+  elapsed: number;
+}
+
+/**
+ * Draw one full frame (world + traffic + sky) for the given viewport.
+ *
+ * Without `cache`, everything is drawn as vector paths in the context's
+ * current transform — simple, stateless, and what the headless tests use.
+ * With a {@link RasterCache}, the static city comes from cached tiles and the
+ * cars and clouds from cached sprites; the frame is then drawn at the cache's
+ * device-pixel ratio (the context's transform is replaced, not composed) from
+ * a camera snapped to whole device pixels. Either way the context's state is
+ * restored before returning.
+ */
+export function renderFrame(
+  c: Ctx,
+  pal: Palette,
+  view: Viewport,
+  scene: Scene,
+  cache?: RasterCache,
+): void {
+  c.save();
+  let offX = 0;
+  let offY = 0;
+  if (cache) {
+    const v = snapView(view, cache.dpr);
+    offX = Math.round(v.left * cache.dpr);
+    offY = Math.round(v.top * cache.dpr);
+    cache.blitStatic(c, pal, v);
+    c.setTransform(cache.dpr, 0, 0, cache.dpr, -offX, -offY);
+    view = v;
+  } else {
+    c.translate(-view.left, -view.top);
+    drawStaticLayer(c, pal, view);
+  }
+
+  const { i0, i1, j0, j1 } = cellRange(view);
   for (let i = i0; i <= i1; i += 1)
     for (let j = j0; j <= j1; j += 1) drawTrafficLights(c, scene.elapsed, i, j);
 
-  for (const a of scene.agents) drawArrow(c, a);
+  if (cache) drawArrowsCached(c, scene.agents, cache, offX, offY);
+  else for (const a of scene.agents) drawArrow(c, a);
   drawIncidents(c, scene.incidents);
   // Clouds are world-anchored: drawn inside the camera transform so they pan
   // with the city, then drift on their own.
-  drawClouds(c, pal, scene.clouds);
+  if (cache) drawCloudsCached(c, pal, scene.clouds, cache);
+  else drawClouds(c, pal, scene.clouds);
 
   c.restore();
 

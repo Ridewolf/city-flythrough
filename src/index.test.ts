@@ -299,3 +299,135 @@ describe('lifecycle', () => {
     expect(win.removed).toContain('resize');
   });
 });
+
+describe('pause when hidden', () => {
+  const io = globalThis as { IntersectionObserver?: unknown };
+  const originalIo = io.IntersectionObserver;
+  afterEach(() => {
+    if (originalIo === undefined) delete io.IntersectionObserver;
+    else io.IntersectionObserver = originalIo;
+  });
+
+  /** An observer the test drives: `report(visible)` is the browser's callback. */
+  function stubObserver(): { report: (visible: boolean) => void; disconnected: () => boolean } {
+    let callback: ((entries: Array<{ isIntersecting: boolean }>) => void) | null = null;
+    let disconnected = false;
+    io.IntersectionObserver = class {
+      constructor(cb: (entries: Array<{ isIntersecting: boolean }>) => void) {
+        callback = cb;
+      }
+      observe(): void {}
+      disconnect(): void {
+        disconnected = true;
+      }
+    };
+    return {
+      report: (visible) => callback?.([{ isIntersecting: visible }]),
+      disconnected: () => disconnected,
+    };
+  }
+
+  it('stops drawing off screen and picks up again, without a jump in time', () => {
+    stubWindow(false);
+    const raf = stubRaf();
+    const observer = stubObserver();
+    const { ctx } = recordingContext();
+    const frames: OverlayFrame[] = [];
+    const fly = createCityFlythrough(fakeCanvas(ctx), {
+      rng: () => 0.5,
+      onOverlay: (_c, f) => frames.push({ ...f }),
+    });
+    fly.start();
+    raf.tick(16);
+    raf.tick(33);
+    expect(frames).toHaveLength(2);
+
+    observer.report(false);
+    raf.tick(50); // the loop notices and lets itself lapse
+    raf.tick(5_000); // nothing is scheduled any more
+    expect(frames).toHaveLength(2);
+
+    // A repeated report must not start a second loop alongside the first.
+    const request = g.requestAnimationFrame as (cb: (ts: number) => void) => number;
+    let requests = 0;
+    g.requestAnimationFrame = (cb: (ts: number) => void): number => {
+      requests += 1;
+      return request(cb);
+    };
+    observer.report(true);
+    observer.report(true);
+    expect(requests).toBe(1);
+    raf.tick(10_000);
+    raf.tick(10_017);
+    expect(frames).toHaveLength(4);
+    // The first frame back measures nothing; the gap is not one huge dt.
+    expect(frames[2]?.dt).toBe(0);
+    expect(frames[3]?.dt).toBeLessThan(0.05);
+
+    observer.report(false);
+    fly.destroy();
+    expect(observer.disconnected()).toBe(true);
+  });
+
+  it('can be turned off', () => {
+    stubWindow(false);
+    const raf = stubRaf();
+    const observer = stubObserver();
+    const { ctx } = recordingContext();
+    let frames = 0;
+    const fly = createCityFlythrough(fakeCanvas(ctx), {
+      rng: () => 0.5,
+      pauseWhenHidden: false,
+      onOverlay: () => {
+        frames += 1;
+      },
+    });
+    fly.start();
+    observer.report(false);
+    raf.tick(16);
+    raf.tick(33);
+    expect(frames).toBe(2);
+    fly.destroy();
+  });
+});
+
+describe('raster cache', () => {
+  const oc = globalThis as { OffscreenCanvas?: unknown };
+  const originalOc = oc.OffscreenCanvas;
+  afterEach(() => {
+    if (originalOc === undefined) delete oc.OffscreenCanvas;
+    else oc.OffscreenCanvas = originalOc;
+  });
+
+  it('draws the city from tiles where an offscreen canvas exists', () => {
+    stubWindow();
+    const made: number[] = [];
+    oc.OffscreenCanvas = class {
+      constructor(
+        readonly width: number,
+        readonly height: number,
+      ) {
+        made.push(width);
+      }
+      getContext(): CanvasRenderingContext2D {
+        return recordingContext().ctx;
+      }
+    };
+    const { ctx, log } = recordingContext();
+    const fly = createCityFlythrough(fakeCanvas(ctx), { rng: () => 0.5 });
+    fly.start();
+    expect(made.length).toBeGreaterThan(0);
+    expect(log.calls).toContain('drawImage');
+    expect(log.calls).not.toContain('arcTo'); // no building is drawn on screen
+    fly.destroy();
+
+    // And plain drawing when asked to skip the cache.
+    made.length = 0;
+    const plain = recordingContext();
+    const uncached = createCityFlythrough(fakeCanvas(plain.ctx), { rng: () => 0.5, cache: false });
+    uncached.start();
+    expect(made).toHaveLength(0);
+    expect(plain.log.calls).toContain('arcTo');
+    uncached.destroy();
+  });
+});

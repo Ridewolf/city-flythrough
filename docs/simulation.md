@@ -52,18 +52,32 @@ every car is still finite, lane-disciplined, and under its speed limit.
 
 ## The performance envelope
 
-Three mechanisms keep the scene smooth on whatever device opens it:
+Four mechanisms keep the scene smooth on whatever device opens it:
 
-1. **Mount-time micro-benchmark** ([`perf.ts`](../src/perf.ts)) — times a
+1. **Raster caches** ([`raster.ts`](../src/raster.ts)) — most of a frame never changes,
+   so it isn't redrawn. The static city (ground, roads, markings, blocks, roundabouts,
+   parked cars) is cut into 256-device-pixel tiles, drawn once and blitted at whole
+   device pixels; the ring just outside the view is drawn ahead, two tiles a frame, and
+   tiles the camera has left are recycled. Cars share one sprite per colour (the glow
+   used to be a `shadowBlur` per car per frame) and each cloud is one sprite, repainted
+   only when the sky recycles it. In Chrome on an Apple M4 this cut the GPU process's
+   work per frame by 12–23× (1440×900 @2×: 16.5 → 1.4 ms; light theme, which used to
+   drop a quarter of its frames, 22.4 → 1.4 ms). The sprites and tiles are painted by
+   the very functions the uncached renderer uses, and the camera is snapped to device
+   pixels so cars stay glued to the cached roads.
+
+2. **Mount-time micro-benchmark** ([`perf.ts`](../src/perf.ts)) — times a
    sim-shaped workload (integer hashing + trig), best-of-two to survive a stray GC
    pause, and maps the result onto a 0.25–1.2 power factor that scales entity
    budgets and the canvas DPR cap. Weak devices get a lighter city, not a slideshow.
-2. **Frame-rate cap** — the world is fully redrawn per rendered frame, so a 120 Hz
+3. **Frame-rate cap** — the world is fully redrawn per rendered frame, so a 120 Hz
    panel would quadruple the cost for zero visible benefit at this pan speed. The
    loop skips vsyncs to hold 60 fps (30 in `minimal`), with `dt` computed from
    *rendered* frames so motion speed is unaffected.
-3. **Runtime shed guard** — if the average frame over a ~2 s window is slower than
+4. **Runtime shed guard** — if the average frame over a ~2 s window is slower than
    25 fps (thermal throttling the benchmark couldn't see), a quarter of the cars
    and clouds are shed, down to a floor.
 
-`prefers-reduced-motion` short-circuits all of it: one static frame, no loop.
+A canvas scrolled out of view or hidden stops drawing (`IntersectionObserver`) and
+picks up where it left off when it's back. `prefers-reduced-motion` short-circuits all
+of it: one static frame, no loop.

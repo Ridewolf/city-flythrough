@@ -4,18 +4,30 @@
  * it (world, traffic, sky, renderer) is exported for reuse and testing.
  */
 import { dprCapFor, measurePerfFactor } from './perf';
-import { PALETTE_DARK, PALETTE_LIGHT, type Palette, renderFrame } from './render';
+import { defaultCanvasFactory, RasterCache } from './raster';
+import { PALETTE_DARK, PALETTE_LIGHT, type Palette, renderFrame, snapView } from './render';
 import { Sky } from './sky';
 import { type Agent, TrafficSim, type Viewport } from './traffic';
 
 export { dprCapFor, factorFromMs, measurePerfFactor } from './perf';
 export {
+  type ArrowSprite,
+  type CanvasFactory,
+  type CloudSprite,
+  defaultCanvasFactory,
+  RasterCache,
+  type RasterCacheOptions,
+} from './raster';
+export {
   agentDrawPos,
+  type Ctx2D,
+  drawStaticLayer,
   PALETTE_DARK,
   PALETTE_LIGHT,
   type Palette,
   renderFrame,
   type Scene,
+  snapView,
 } from './render';
 export { type Aircraft, CLOUD_SHAPES, type Cloud, Sky } from './sky';
 export {
@@ -74,6 +86,17 @@ export interface CityFlythroughOptions {
    * overlay to a car the scene no longer draws.
    */
   onOverlay?: (ctx: CanvasRenderingContext2D, frame: OverlayFrame) => void;
+  /**
+   * Cache the static city as tiles and the cars and clouds as sprites, so a
+   * frame is mostly blits instead of thousands of vector paths. Default `true`;
+   * falls back to plain drawing where there is no offscreen canvas.
+   */
+  cache?: boolean;
+  /**
+   * Stop drawing while the canvas is scrolled out of view or hidden
+   * (`IntersectionObserver`), and resume when it is back. Default `true`.
+   */
+  pauseWhenHidden?: boolean;
 }
 
 /** What an `onOverlay` callback is handed for the frame it is drawing onto. */
@@ -119,6 +142,9 @@ export function createCityFlythrough(
   const minAgents = minimal ? MIN_AGENTS_MINIMAL : MIN_AGENTS;
   const minClouds = minimal ? MIN_CLOUDS_MINIMAL : MIN_CLOUDS;
 
+  const factory = (options.cache ?? true) ? defaultCanvasFactory() : null;
+  const raster = factory ? new RasterCache({ createCanvas: factory }) : null;
+
   const sim = new TrafficSim({ rng, incidents: !minimal });
   const sky = new Sky({ rng, aircraft: !minimal });
 
@@ -134,6 +160,7 @@ export function createCityFlythrough(
   let elapsed = 0;
   let frameAcc = 0;
   let frameCount = 0;
+  let onScreen = true;
 
   const view = (): Viewport => ({
     left: camX - viewW / 2,
@@ -150,25 +177,34 @@ export function createCityFlythrough(
     canvas.height = Math.floor(viewH * dpr);
     ctx = canvas.getContext('2d');
     ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
+    raster?.setDpr(dpr);
   }
 
   function draw(dt: number): void {
     if (!ctx) return;
     const dpr = Math.min(window.devicePixelRatio || 1, dprCap);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const v = view();
+    // Snapped to whole device pixels: the cached city can only be blitted at
+    // integer offsets, and the cars and the overlay must use the same camera.
+    const v = snapView(view(), dpr);
     if (!reduced) {
       sim.step(dt, v);
       sim.recycleOffscreen(v);
       sky.update(dt, v);
     }
-    renderFrame(ctx, palette, v, {
-      agents: sim.agents,
-      incidents: sim.incidents,
-      clouds: sky.clouds,
-      aircraft: sky.aircraft,
-      elapsed: sim.elapsed,
-    });
+    renderFrame(
+      ctx,
+      palette,
+      v,
+      {
+        agents: sim.agents,
+        incidents: sim.incidents,
+        clouds: sky.clouds,
+        aircraft: sky.aircraft,
+        elapsed: sim.elapsed,
+      },
+      raster ?? undefined,
+    );
 
     // renderFrame restores the transform before returning, so re-apply the world
     // translate: an overlay pinned to a car should be written in the same
@@ -184,6 +220,12 @@ export function createCityFlythrough(
 
   function frame(ts: number): void {
     if (!running) return;
+    if (!onScreen) {
+      // Off screen: let the loop lapse. The observer restarts it (and clears
+      // lastTs, so the first frame back doesn't see the gap as one long dt).
+      raf = 0;
+      return;
+    }
     raf = requestAnimationFrame(frame);
     // Frame-rate cap: skip this vsync until frameInterval has elapsed since
     // the last RENDERED frame. lastTs only advances on a real render, so dt
@@ -212,6 +254,20 @@ export function createCityFlythrough(
   }
 
   const onResize = (): void => resize();
+
+  const observer =
+    (options.pauseWhenHidden ?? true) && typeof IntersectionObserver === 'function'
+      ? new IntersectionObserver((entries) => {
+          const last = entries[entries.length - 1];
+          if (!last) return;
+          onScreen = last.isIntersecting;
+          if (onScreen && running && !raf) {
+            lastTs = 0;
+            raf = requestAnimationFrame(frame);
+          }
+        })
+      : null;
+  observer?.observe(canvas);
 
   resize();
   const v0 = view();
@@ -247,6 +303,8 @@ export function createCityFlythrough(
     destroy(): void {
       this.stop();
       window.removeEventListener('resize', onResize);
+      observer?.disconnect();
+      raster?.clear();
     },
   };
 }
