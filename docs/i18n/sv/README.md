@@ -1,8 +1,8 @@
 <!-- docs-i18n: generated translation — do not edit by hand.
      locale: sv
-     source: README.md (a549b5879222938d)
-     model: claude-haiku-4.5
-     generated: 2026-07-31T15:09:55.037Z
+     source: README.md (ce5b8e633fc3e66e)
+     model: claude-haiku-5-5
+     generated: 2026-12-09T16:08:24.832Z
      Edit README.md and re-run `docs-i18n translate` instead. -->
 
 > 🌐 This is a generated translation. The canonical document is [README.md](../../../README.md).
@@ -17,9 +17,9 @@
     <img src="https://raw.githubusercontent.com/Ridewolf/city-flythrough/main/docs/logo-dark.png" alt="Ridewolf" width="260">
   </picture>
   <h1>@ridewolf/city-flythrough</h1>
-  <p>En procedurell stad med levande trafik, på en enkel 2D-duk.<br>
-  Deterministisk världsgenerering, verkliga trafikljus och rondeller,<br>
-  körfältsdisciplin och adaptiv prestanda. Inga beroenden.</p>
+  <p>En procedurellt genererad stad i volym, med levande trafik, på en vanlig 2D-canvas.<br>
+  Distrikt i alla former, motorvägar och trafikplatser, gatuhändelser,<br>
+  dag och natt, samt adaptiv prestanda. Inga beroenden.</p>
 </div>
 
 <p align="center">
@@ -35,18 +35,14 @@
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/Ridewolf/city-flythrough/main/docs/demo.gif" width="680"
-       alt="The camera drifting over the procedural city: cars queue at traffic lights, circulate roundabouts and change lanes">
+       alt="The camera drifting over the city by day, then by night: towers standing up from their blocks, a motorway on a viaduct, cars queueing at lights">
 </p>
 
-En kamera glider över en oändlig stad. Vägar har breddgrader och hastighetsbegränsningar; bilar
-håller sig till sina körfält, står i kö vid röda ljus, viker in i rondeller, planerar riktiga
-svängbågar, går ibland sönder och täpper till ett körfält. Block är byggnader, parker och
-platser. Moln glider förbi; mycket sällan korsar ett plan. Ingenting av det är inspelat eller
-fejkat — det är en **verklig mikrosimulering** över en värld som är en ren funktion av
-koordinater, så den körs för evigt på några kilobyte och upprepas aldrig.
+En kamera glider över en oändlig stad, sedd uppifrån i en lätt vinkel, så att husen reser sig med väggar och tak och bilarna far förbi bakom dem. Distrikten är polygoner av alla former: ett runt med ringvägar och alléer, triangulära kvarter, ett rutnät skuret av en diagonal, en gammal stadskärna med ett gångtrafikhjärta, förorter med slingor och återvändsgator, verkstäder, parker. Motorvägar svänger fram över dem på viadukter, med diamantkorsningar och klöverbladskorsningar. Bilar håller sig i sina körfält, köar vid rödljus, väjer i rondeller och smälter in från påfarterna. Ibland händer något: ett haveri och en bärgningsbil, en krock med polis och ambulans, en brand, en polisjakt, ett gatlopp, vägarbete. På dagen är det en solbelyst modell; på natten tänds fönstren, gatlyktorna och strålkastarna.
 
-Byggd som en låsskärmsbackdrop för en produktionsapp för mobilitet; extraherad eftersom det
-visade sig vara den roliga sorten av teknik värd att dela.
+Inget av detta spelas in eller fejkas. Det är en **verklig mikrosimulering** över en värld som är en ren funktion av koordinater, så den går i evighet, lagrar ingenting och upprepar sig aldrig.
+
+Byggd som låsskärmsbakgrund för en produktionsapp för mobilitet; utbruten eftersom den visade sig vara den roliga sorten av ingenjörskonst som är värd att dela.
 
 ## Snabbstart
 
@@ -58,87 +54,102 @@ bun add @ridewolf/city-flythrough
 import { createCityFlythrough } from '@ridewolf/city-flythrough';
 
 const flythrough = createCityFlythrough(document.querySelector('canvas'), {
-  theme: 'dark',      // or 'light'; switchable live via setTheme()
-  minimal: false,     // true → lighter budgets for background use
+  theme: 'dark',      // the city at night; 'light' is the city by day. Switch live with setTheme()
+  minimal: false,     // true → fewer cars, no street events, 30 fps: for a quiet background
 });
 flythrough.start();
 ```
 
-Eller kör demot som medföljer: `bun run build && bunx serve .` →
-«examples/demo.html](examples/demo.html).
+Eller kör den medföljande demon: `bun run build && bunx serve .` →
+[examples/demo.html](examples/demo.html).
 
-## Vad gör det intressant
+## Vad gör den intressant
 
-- **Deterministisk värld** — varje väg-klass, block, rondell och ljusfas är
-  en hash av dess rutnätskoordinater. Kameran kan flyga överallt och komma tillbaka;
-  ingenting lagras, ingenting driver.
-- **Äkta trafik** — bilföljning med kökompressionering, asymptotisk bromsning till stoplinjor,
-  rondell-utvikmålar, körfältsvara svängbågar som aldrig korsar den motsatta sidan,
-  mellanrumskontrollerade körfältsväxlingar, sällsynta körfältssammanbrott.
-- **Adaptiv prestanda** — ett monteringstids-mikroriktmärke skalerar enhetetsbudgetar och
-  DPR-gränsen till enheten (0,25×–1,2×); en körtidsvakt kastar bilar om värmalet biter ändå;
-  en ramgräns stoppar 120 Hz-paneler från att betala fyrgång för en långsam panorering.
-  `prefers-reduced-motion` renderar en enda statisk ram.
-- **Testbar efter konstruktion** — all slumpmässighet flödar genom en injicerad RNG. Sviten
-  kör frövade simuleringar och assert verkliga invarianter: ljus är aldrig gröna båda vägar,
-  bilar överlappar aldrig, rondeller fångar aldrig någon, ett 3 600-steg-dopp stannar ändligt
-  och körfältsdisciplinerat.
+- **En gatugraf, inte ett rutnät.** Distrikten är cellerna i ett Voronoi-diagram över jitter-frön, och var och en lägger ut sina gator enligt sin egen plan: radiell, triangulär, rutnät, gammal stad, förort, verkstad, park. Bulevarderna mellan dem möts i Y- och X-korsningar i ojämna vinklar. Ett distrikt byggs enbart från sitt eget frö och grannarnas, så vilken del som helst av den oändliga grafen kan byggas om i valfri ordning och blir densamma.
+- **Motorvägar och trafikplatser.** Två familjer viadukter på två höjder. Där en motorväg korsar en bulevard kan den släppa en diamant med signalerade korsningar under sig; där två motorvägar möts blir det en klöverbladskorsning, med slingor som mjukt övergår i cirkeln och rampar som flyter in plant i däcket.
+- **Volym.** En bildruta ritas i lager, underifrån och upp: marken, bilarna i nivå, husen (som döljer bilarna bakom sig), det låga däcket och dess bilar, det höga däcket och dess bilar, sedan rök och moln.
+- **Ärlig trafik.** Körfält med anslutningskurvor genom varje korsning, bilföljning, rödljus, väjning vid T-korsningar och rondeller, sammanfogning och filbyte efter kontroll av luckor, att köra åt sidan för sirener. Bilar och moln uppstår och lämnar endast utanför bildrutan, så inget poppar in eller ut på skärmen.
+- **Gatuhändelser.** Slumpvis, några per minut: ett haveri, en krock, en brand, en polisjakt, ett gatlopp, en ambulansutryckning, vägarbete som stänger ett körfält. Insatsfordon kör till platsen längs grafen. `events: false` stänger av dem; `minimal` gör det också.
+- **Snabb eftersom det mesta står stilla.** Marken, husen och viadukterna målas en gång till brickor och förflyttas med subpixelförskjutningar, så kameran glider utan att skaka; glöd och moln är sprites. Dessutom: ett riktmärke vid start som skalar trafiken och DPR-taket efter enheten, en körtidsvakt som släpper bilar om värmen blir för hög, en bildtakt, paus när duken är dold och en enda statisk bildruta under `prefers-reduced-motion`.
+- **Testbar i konstruktionen.** All slump flödar genom en injicerad RNG. Testsviten kör seedad trafik och kontrollerar verkliga invarianter: ljus blir aldrig gröna för två korsande vägar samtidigt, ingen bil eller något moln föds eller släpps inom vyn, insatsfordon kommer utanför bild, varje händelsetyp spelas upp och rensas, en klöverbladssammanfogning hopar sig inte.
 
 ## API
 
 | Export | Syfte |
 | --- | --- |
-| `createCityFlythrough(canvas, options)` | Hela backdropen: `start` / `stop` / `setTheme` / `destroy`, plus live `sim` och `sky` handtag. |
-| `TrafficSim`, `Sky` | Simuleringsskikten, användbara headless (det är hur testerna kör dem). |
-| `renderFrame`, `PALETTE_DARK`, `PALETTE_LIGHT` | Renderaren och temana — ta med din egen loop eller palett. |
-| `roadInfo`, `lightGreen`, `hash`, ... | De deterministiska världsfunktionerna, exporterade individuellt. |
-| `measurePerfFactor`, `dprCapFor` | Enhetsbenchmarken, återanvändbar för alla dukscener. |
+| `createCityFlythrough(canvas, options)` | Hela bakgrunden: `start` / `stop` / `setTheme` / `destroy`, samt de levande handtagen `traffic` och `clouds`. |
+| `Traffic`, `Clouds` | Simuleringen, användbar utan gränssnitt (så kör testerna den). |
+| `Renderer`, `DAY`, `NIGHT` | Renderaren och de två utseendena: ta med din egen loop, eller din egen `Look`. |
+| `net`, `Net` | Gatugrafen: vägar, korsningar, körfält, som rena funktioner av position. |
+| `TileLayer`, `defaultCanvasFactory` | Brickcachen, återanvändbar för varje lager som inte rör sig. |
+| `measurePerfFactor`, `dprCapFor` | Enhetsriktmärket, återanvändbart för varje canvasscen. |
+| `agentDrawPos` | Var en bil målas, i världskoordinater, för överlägg som måste stämma med renderaren. |
 
-Alternativ: `minimal`, `theme` / `palette`, `rng` (deterministiska scener), och
-`respectReducedMotion`.
+Alternativ: `minimal`, `theme` / `look`, `events`, `rng` (deterministiska scener),
+`respectReducedMotion`, `cache`, `pauseWhenHidden` och `onOverlay`.
+
+### Rita ovanpå scenen
+
+`onOverlay` körs en gång per renderad bildruta, efter scenen, med kontexten redan i **världskoordinater**, så att `agentDrawPos(car)` landar där den bilen ritades, utan någon vyaritmetik:
+
+```ts
+createCityFlythrough(canvas, {
+  onOverlay: (ctx, { dt, agents }) => {
+    const car = agents[0];
+    if (!car) return;
+    const { px, py } = agentDrawPos(car);
+    ctx.fillText('42 km/h', px, py - 14);
+  },
+});
+```
+
+Transformen är en skalning för enheten plus en förflyttning, så text- och linjebredder behåller sina CSS-pixelstorlekar. Allt som består över bildrutor bör gå vidare på `dt` och släppa sitt objekt när det lämnar `agents`: bilar släpps när de är utanför skärmen, och ett handtag som behålls längre fäster ett överlägg vid en bil som scenen inte längre ritar.
+
+### Uppgradering från 0.2
+
+Staden under är ny, så det lågnivå-API:et har ändrats; bakgrundens eget API har inte det. `createCityFlythrough`, `theme`, `setTheme`, `minimal`, `onOverlay`, `agentDrawPos` samt en agents `color` och `mode` fungerar som förut.
+
+- `fly.sim` är nu `fly.traffic`, och `fly.sky` är nu `fly.clouds`.
+- Alternativet `palette` är nu `look` (en `Look`, till exempel `DAY` eller `NIGHT`).
+- Rutnätsvärlden och dess renderare är borta: `TrafficSim`, `Sky`, `renderFrame`,
+  `PALETTE_DARK`, `PALETTE_LIGHT`, `roadInfo`, `lightGreen`, `blockKind` och resten av rutnätsfunktionerna. Använd `Traffic`, `Clouds`, `Renderer` och `net` i stället.
+- Det finns inga flygplan längre.
 
 ## Prestanda
 
-Uppmätt med mitata](https://github.com/evanwashere/mitata) på en Apple M4, Bun 1.3
-(`bun run bench`, frövad simulering, 1280×800 visningsport):
+**I webbläsaren.** Chrome på en Apple M4, en CDP-trace av den riktiga bildloopen, tid per bildruta på varje tråd, fem sekunder per körning:
 
-| Bilar på skärmen | `sim.step` | `renderFrame` (JS-sida) |
-| --- | --- | --- |
-| 40 | 5,5 µs | 74 µs |
-| 120 | 19,1 µs | 76 µs |
-| 300 | 54,9 µs | 94 µs |
+| Scen | GPU-process | Huvudtråd | Tappade bildrutor |
+| --- | --- | --- | --- |
+| Laptop 1440×900 @2×, natt | 16.2 → 1.7 ms | 0.7 → 1.8 ms | 9 → 0 |
+| Laptop 1440×900 @2×, dag | 15.7 → 1.8 ms | 0.7 → 1.7 ms | 10 → 0 |
+| Telefon 390×844 @3×, CPU saktad 4× | 8.4 → 0.4 ms | 1.3 → 1.6 ms | 0 → 0 |
 
-Plus världsfunktionerna kameran lutandes på ständigt: `roadInfo` ≈ 3,6 ns, `hash` ≈ 7,3 ns
-per anrop — billig nog att ingenting behöver caching, vilket är varför det inte kostar något
-att flyga överallt och komma tillbaka och lagra ingenting.
+Till vänster om pilen står 0.2, vilket ritade om varje väg, byggnad och träd i varje bildruta; till höger står denna version. GPU-arbetet minskade nio till nitton gånger eftersom en bildruta nu mest består av brickkopieringar. Huvudtråden gör lite mer, eftersom simuleringen är rikare (en gatugraf, fler bilar, gatuhändelser) och brickor målas när kameran når ny mark.
 
-**Läs dessa ärligt.** `renderFrame` här körs mot en no-op-kontext, så tabellen är *vår*
-per-ram-arbete, inte GPU:ns rastrisering — på en verklig enhet fyller hastighet dominerar, och det är
-exakt vad DPR-gränsen finns för att kontrollera. Att tredubbling trafiken tredubblar simuleringskostnaden
-men knappast flyttar ritningskostnaden, eftersom själva staden (vägar, block, träd) är de flesta
-av ramen. Även vid 300 bilar är JS-sidan av en ram ~0,15 ms mot en 16,7 ms-budget vid
-60 Hz, så den adaptiva budgeten finns för svaga GPU:er och värmebegränsning, inte för matten.
+**Vårt eget arbete**, mätt med [mitata](https://github.com/evanwashere/mitata) på samma maskin, Bun 1.3 (`bun run bench`, seedad trafik, en 1280×800-vy i centrum):
+
+| Vad | Tid |
+| --- | --- |
+| `Traffic.step`, 40 / 80 / 140 bilar | 183 / 322 / 470 µs |
+| `Renderer.draw`, 80 bilar, dag / natt | 227 / 163 µs |
+| En 512-pixelbricka: mark / byggnader / viadukter | 389 / 483 / 406 µs |
+
+**Läs dessa ärligt.** Ritningen här körs mot en no-op-kontext, så det är vår JavaScript som mäts, inte GPU:ns rasterisering. En bricka betalas en gång, när kameran först behöver den; ringen precis utanför vyn målas i förväg inom en budget på 4 ms per bildruta, så att flygning in i ny mark inte stannar. Simuleringen är nu den större andelen: vid 140 bilar tar den ungefär en halv millisekund av en 16.7 ms bildruta vid 60 Hz, vilket är anledningen till att den adaptiva budgeten skalar antalet bilar, inte bara upplösningen.
 
 ## Dokumentation
 
-- «Simulationen](docs/simulation.md) — världshashingen, trafikmodellen och
-  det tre-skiktade prestanda-kuvertet.
+- [Simuleringen](docs/simulation.md): gatugrafen, trafiken och dess händelser, samt prestandazonen.
 
-## Varför vi byggde detta
+## Varför vi byggde det här
 
-På «Ridewolf](https://ridewolf.com) behövde operatörsappen en låsskärm som kändes
-levande utan att skicka videotillgångar eller bränna batterier. En procedurell stad var svaret
-— och någonstans mellan "bilar bör stanna vid ljus" och "ingångares måste ge plats till ringen"
-blev det tyst en trafiksimulerering med åsikter. Den fungerar nu dubbelt som vår favoritdemo
-för adaptiv dukkprestanda.
+[Ridewolf](https://ridewolf.com) behövde operatörsappen en låsskärm som kändes levande utan att skicka videotillgångar eller tömma batterier. En procedurell stad var svaret, och någonstans mellan "bilar ska stanna vid ljus" och "inkommande måste väja för ringen" blev den i tysthet en trafiksimulering med åsikter. Senare växte den med distrikt, motorvägar och ett nattskift. Den fungerar fortfarande som vår favoritdemo av adaptiv canvasprestanda.
 
-## Bidrag
+## Bidra
 
-Bidrag välkomna — nya blocktyper, fordonbeteenden och paletter
-särskilt. Se «contributing guide](https://github.com/Ridewolf/.github/blob/main/CONTRIBUTING.md).
-Kör `bun test`, `bun run lint`, `bun run typecheck` innan en PR. Säkerhetsproblem:
-«SECURITY.md](https://github.com/Ridewolf/.github/blob/main/SECURITY.md) — aldrig i ett offentligt ärende.
+Bidrag välkomnas, särskilt nya distriktsplaner, fordonsbeteenden, gatuhändelser och utseenden. Se [bidragsguiden](https://github.com/Ridewolf/.github/blob/main/CONTRIBUTING.md).
+Kör `bun test`, `bun run lint`, `bun run typecheck` innan en PR. Säkerhetsproblem: [SECURITY.md](https://github.com/Ridewolf/.github/blob/main/SECURITY.md), aldrig i ett öppet ärende.
 
 ## Licens
 
-«MIT](LICENSE) © «Ridewolf](https://ridewolf.com)
+[MIT](LICENSE) © [Ridewolf](https://ridewolf.com)

@@ -1,8 +1,8 @@
 <!-- docs-i18n: generated translation — do not edit by hand.
      locale: ro
-     source: README.md (a549b5879222938d)
-     model: claude-haiku-4.5
-     generated: 2026-07-31T15:09:55.034Z
+     source: README.md (ce5b8e633fc3e66e)
+     model: claude-haiku-5-5
+     generated: 2026-12-09T16:08:24.826Z
      Edit README.md and re-run `docs-i18n translate` instead. -->
 
 > 🌐 This is a generated translation. The canonical document is [README.md](../../../README.md).
@@ -17,9 +17,9 @@
     <img src="https://raw.githubusercontent.com/Ridewolf/city-flythrough/main/docs/logo-dark.png" alt="Ridewolf" width="260">
   </picture>
   <h1>@ridewolf/city-flythrough</h1>
-  <p>Un oraș procedural cu trafic viu, pe o pânză 2D obișnuită.<br>
-  Generare de lumi deterministică, semafoare reale și rotatoare,<br>
-  disciplina benzilor și performanță adaptivă. Zero dependențe.</p>
+  <p>Un oraș procedural în volum, cu trafic viu, pe un canvas 2D simplu.<br>
+  Districte de orice formă, autostrăzi și noduri de schimb, evenimente stradale,<br>
+  zi și noapte, și performanță adaptivă. Zero dependențe.</p>
 </div>
 
 <p align="center">
@@ -35,20 +35,16 @@
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/Ridewolf/city-flythrough/main/docs/demo.gif" width="680"
-       alt="The camera drifting over the procedural city: cars queue at traffic lights, circulate roundabouts and change lanes">
+       alt="The camera drifting over the city by day, then by night: towers standing up from their blocks, a motorway on a viaduct, cars queueing at lights">
 </p>
 
-O cameră se deplasează deasupra unui oraș nesfârșit. Drumurile au lățimi și limite de viteză; mașinile rămân
-în benzile lor, fac coadă la semafoarele roșii, cedează în rotatoare, planifică arcuri de cotire corecte,
-ocazional se striccă și încurcă o benză. Blocurile sunt clădiri, parcuri și
-plaze. Norii plutesc peste; foarte rar, un avion traversează. Nimic din asta nu este înregistrat sau
-fals — este o **simulare reală în miniatură** pe o lume care este o funcție pură a
-coordonatelor, deci rulează pentru totdeauna în câțiva kiloocteți și nu se repetă niciodată.
+O cameră plutește deasupra unui oraș fără sfârșit, privit de sus sub un ușor unghi, astfel încât clădirile se ridică cu pereți și acoperișuri, iar mașinile trec pe lângă ele. Districtele sunt poligoane de orice formă: unul rotund, cu șosele de centură și bulevarde, blocuri triunghiulare, o rețea tăiată de o diagonală, un centru vechi cu inima pietonală, suburbii cu bucle și fundături, zone industriale, parcuri. Autostrăzile trec peste ele pe viaducte, cu noduri în romb și în trifoi. Mașinile își respectă banda, stau la semafoare roșii, cedează trecerea la sensurile giratorii, se integrează din rampe. Din când în când se întâmplă ceva: o pană și o autospecială de remorcare, un accident cu poliția și o ambulanță, un incendiu, o urmărire a poliției, o cursă stradală, lucrări rutiere. Ziua este un model luminat de soare; noaptea se aprind ferestrele, felinarele și farurile.
 
-Construit ca fundal de ecran de blocare pentru o aplicație de mobilitate de producție; extras pentru că
-s-a dovedit a fi acel tip de inginerie amuzantă care merită împărtășit.
+Nimic din toate acestea nu este înregistrat sau falsificat. Este o **micro-simulare reală** peste o lume care este o funcție pură de coordonate, așa că rulează la nesfârșit, nu stochează nimic și nu se repetă niciodată.
 
-## Porniți rapid
+Construit ca fundal pentru ecranul de blocare al unei aplicații de mobilitate în producție; extras din proiect pentru că s-a dovedit a fi genul de inginerie distractivă care merită împărtășită.
+
+## Pornire rapidă
 
 ```bash
 bun add @ridewolf/city-flythrough
@@ -58,8 +54,8 @@ bun add @ridewolf/city-flythrough
 import { createCityFlythrough } from '@ridewolf/city-flythrough';
 
 const flythrough = createCityFlythrough(document.querySelector('canvas'), {
-  theme: 'dark',      // or 'light'; switchable live via setTheme()
-  minimal: false,     // true → lighter budgets for background use
+  theme: 'dark',      // the city at night; 'light' is the city by day. Switch live with setTheme()
+  minimal: false,     // true → fewer cars, no street events, 30 fps: for a quiet background
 });
 flythrough.start();
 ```
@@ -69,73 +65,90 @@ Sau rulați demonstrația inclusă: `bun run build && bunx serve .` →
 
 ## Ce o face interesantă
 
-- **Lume deterministică** — fiecare clasă de drum, bloc, rotatoare și fază de lumină este
-  un hash al coordonatelor sale pe grilă. Camera poate zbura oriunde și să se întoarcă;
-  nimic nu este stocheaza, nimic nu se deplasează.
-- **Trafic onest** — urmărire mașini cu compresie coadă, frânare asimptotică la
-  linii de oprire, arcuri de cedare a rotatoarelor, arcuri de cotire conștiente de benzi care nu traversează niciodată
-  partea opusă, schimbări de benzi verificate pentru spații, defecțiuni rare în-benzi.
-- **Performanță adaptivă** — un micro-benchmark de timp de montare scalează bugetele entității și
-  limita DPR la dispozitiv (0,25×–1,2×); o gură de runtime elimină mașinile dacă termicele
-  se agravează oricum; un capac de cadru oprește panourile de 120 Hz să nu plătească patru ori pentru o pan lentă.
-  `prefers-reduced-motion` renderează un singur cadru static.
-- **Testabil prin construcție** — toată aleatorietatea curge printr-un RNG injectat. Suita
-  conduce simulări cu semințe și afirmă invarianți reali: luminile nu sunt niciodată
-  verzi în ambele sensuri, mașinile nu se suprapun niciodată, rotatoarele nu prind pe nimeni, un soak de 3600 de pași
-  rămâne finit și disciplinat în benzi.
+- **Un graf de străzi, nu o grilă.** Districtele sunt celulele unei diagrame Voronoi peste semințe ușor perturbate, iar fiecare își trasează străzile după propriul plan: radial, triunghiular, grilă, centru vechi, suburbie, zonă industrială, parc. Bulevardele dintre ele se întâlnesc în joncțiuni în Y și în X, la unghiuri neuniforme. Un district este construit doar din propria sămânță și din semințele vecinilor, astfel încât orice porțiune a grafului infinit poate fi reconstruită în orice ordine și iese identică.
+- **Autostrăzi și noduri de schimb.** Două familii de viaducte, pe două înălțimi. Acolo unde o autostradă traversează un bulevard, poate coborî într-un romb cu intersecții semnalizate dedesubt; acolo unde două autostrăzi se întâlnesc, un nod în trifoi, cu buclele sale racordate lin la cerc și cu rampele integrate perfect în platformă.
+- **Volum.** Un cadru se desenează în straturi, de jos în sus: solul, mașinile la nivelul străzii, clădirile (care ascund mașinile în spatele lor), platforma joasă și mașinile ei, platforma înaltă și mașinile ei, apoi fumul și norii.
+- **Trafic onest.** Benzi cu curbe de legătură prin fiecare intersecție, urmărirea mașinii din față, semafoare roșii, cedarea trecerii la joncțiunile în T și la sensurile giratorii, integrări și schimbări de bandă verificate după interval, oprirea pe margine pentru sirene. Mașinile și norii apar și dispar doar în afara cadrului, astfel încât nimic nu apare sau dispare brusc pe ecran.
+- **Evenimente stradale.** Aleatoriu, câteva pe minut: o pană, un accident, un incendiu, o urmărire a poliției, o cursă stradală, o intervenție a ambulanței, lucrări rutiere care închid o bandă. Echipajele de intervenție conduc până la locul evenimentului prin graf. `events: false` le dezactivează; `minimal` la fel.
+- **Rapid pentru că cea mai mare parte stă pe loc.** Solul, clădirile și viaductele sunt desenate o singură dată în tile-uri și transferate la decalaje sub-pixel, astfel încât camera alunecă fără să tremure; strălucirile și norii sunt sprite-uri. În plus: un benchmark la montare care scalează traficul și limita DPR la dispozitiv, un gardian în timpul rulării care elimină mașini dacă apar probleme termice, o limită de cadre, o pauză cât timp canvas-ul este ascuns și un singur cadru static sub `prefers-reduced-motion`.
+- **Testabil prin construcție.** Toată aleatoritatea trece printr-un RNG injectat. Suita rulează trafic cu sămânță fixă și verifică invarianți reali: semafoarele nu sunt niciodată verzi pentru două drumuri care se intersectează, nicio mașină sau nor nu se naște sau nu dispare în interiorul vizualizării, echipajele sosesc din afara ecranului, fiecare tip de eveniment se desfășoară și se încheie, iar integrarea pe un nod în trifoi nu se aglomerează.
 
 ## API
 
 | Export | Scop |
 | --- | --- |
-| `createCityFlythrough(canvas, options)` | Fundalul complet: `start` / `stop` / `setTheme` / `destroy`, plus mânere live `sim` și `sky`. |
-| `TrafficSim`, `Sky` | Straturile de simulare, utilizabile fără cap (așa cum le rulează testele). |
-| `renderFrame`, `PALETTE_DARK`, `PALETTE_LIGHT` | Renderorul și teme — aduceți-vă propria buclă sau paletă. |
-| `roadInfo`, `lightGreen`, `hash`, ... | Funcțiile de lume deterministică, exportate individual. |
-| `measurePerfFactor`, `dprCapFor` | Benchmarkul dispozitivului, reutilizabil pentru orice scenă de pânză. |
+| `createCityFlythrough(canvas, options)` | Fundalul complet: `start` / `stop` / `setTheme` / `destroy`, plus handle-urile live `traffic` și `clouds`. |
+| `Traffic`, `Clouds` | Simularea, utilizabilă fără interfață grafică (așa rulează testele). |
+| `Renderer`, `DAY`, `NIGHT` | Randatorul și cele două aspecte: aduceți propria buclă sau propriul `Look`. |
+| `net`, `Net` | Graful de străzi: drumuri, intersecții, benzi, ca funcții pure de poziție. |
+| `TileLayer`, `defaultCanvasFactory` | Cache-ul de tile-uri, reutilizabil pentru orice strat care nu se mișcă. |
+| `measurePerfFactor`, `dprCapFor` | Benchmark-ul dispozitivului, reutilizabil pentru orice scenă pe canvas. |
+| `agentDrawPos` | Unde este desenată o mașină, în coordonate lumii, pentru suprapuneri care trebuie să corespundă randatorului. |
 
-Opțiuni: `minimal`, `theme` / `palette`, `rng` (scene deterministe) și
-`respectReducedMotion`.
+Opțiuni: `minimal`, `theme` / `look`, `events`, `rng` (scene deterministe),
+`respectReducedMotion`, `cache`, `pauseWhenHidden` și `onOverlay`.
 
-## Performance
+### Desenarea peste scenă
 
-Măsurat cu [mitata](https://github.com/evanwashere/mitata) pe un Apple M4, Bun 1.3
-(`bun run bench`, simulare cu semințe, vizualizare 1280×800):
+`onOverlay` rulează o dată pentru fiecare cadru randat, după scenă, cu contextul deja în **coordonate lumii**, astfel încât `agentDrawPos(car)` ajunge exact acolo unde a fost desenată acea mașină, fără aritmetică de viewport:
 
-| Mașini pe ecran | `sim.step` | `renderFrame` (latura JS) |
-| --- | --- | --- |
-| 40 | 5,5 µs | 74 µs |
-| 120 | 19,1 µs | 76 µs |
-| 300 | 54,9 µs | 94 µs |
+```ts
+createCityFlythrough(canvas, {
+  onOverlay: (ctx, { dt, agents }) => {
+    const car = agents[0];
+    if (!car) return;
+    const { px, py } = agentDrawPos(car);
+    ctx.fillText('42 km/h', px, py - 14);
+  },
+});
+```
 
-Plus funcțiile mondiale pe care camera se bazează constant: `roadInfo` ≈ 3,6 ns, `hash` ≈ 7,3 ns
-per apel — destul de ieftin pentru că nimic nu trebuie să fie pus în cache, care este de ce zboară oriunde și revenind
-costă nimic și nu stochează nimic.
+Transformarea este o scalare pentru dispozitiv plus o translație, astfel încât textul și lățimile liniilor își păstrează dimensiunile în pixeli CSS. Orice ce persistă între cadre trebuie să avanseze pe `dt` și să-și elibereze subiectul odată ce acesta părăsește `agents`: mașinile sunt eliberate după ce ies din ecran, iar un handle păstrat după aceea fixează o suprapunere pe o mașină pe care scena nu o mai desenează.
 
-**Citiți-le cu sinceritate.** `renderFrame` aici rulează în raport cu un context gol, deci tabelul este *munca noastră*
-per-cadru, nu rasterizarea GPU — pe un dispozitiv real rata de umplere domină, și asta este
-exact ceea ce capacul DPR există pentru a controla. Triplarea traficului înmulțește costul simulării
-cu zece dar greu se mișcă costul desenului, pentru că orașul însuși (drumuri, blocuri, copaci) este cele mai
-din cadru. Chiar și la 300 de mașini latura JS a unui cadru este ~0,15 ms în raport cu un buget de 16,7 ms la
-60 Hz, deci bugetul adaptiv este acolo pentru GPU-uri slabe și limitarea termică, nu pentru matematică.
+### Trecerea de la 0.2
+
+Orașul de dedesubt este nou, deci API-ul de nivel jos s-a schimbat; API-ul propriu al fundalului nu s-a schimbat. `createCityFlythrough`, `theme`, `setTheme`, `minimal`, `onOverlay`, `agentDrawPos` și `color` și `mode` ale unui agent funcționează ca înainte.
+
+- `fly.sim` este acum `fly.traffic`, iar `fly.sky` este `fly.clouds`.
+- Opțiunea `palette` este acum `look` (o `Look`, cum sunt `DAY` sau `NIGHT`).
+- Lumea în grilă și randatorul ei au dispărut: `TrafficSim`, `Sky`, `renderFrame`,
+  `PALETTE_DARK`, `PALETTE_LIGHT`, `roadInfo`, `lightGreen`, `blockKind` și restul funcțiilor de grilă. Folosiți în schimb `Traffic`, `Clouds`, `Renderer` și `net`.
+- Nu mai există aeronave.
+
+## Performanță
+
+**În browser.** Chrome pe Apple M4, o trasare CDP a buclei reale de cadre, timpul per cadru pe fiecare fir, cinci secunde per rulare:
+
+| Scenă | Proces GPU | Fir principal | Cadre pierdute |
+| --- | --- | --- | --- |
+| Laptop 1440×900 @2×, noapte | 16.2 → 1.7 ms | 0.7 → 1.8 ms | 9 → 0 |
+| Laptop 1440×900 @2×, zi | 15.7 → 1.8 ms | 0.7 → 1.7 ms | 10 → 0 |
+| Telefon 390×844 @3×, CPU încetinit de 4× | 8.4 → 0.4 ms | 1.3 → 1.6 ms | 0 → 0 |
+
+În stânga săgeții este 0.2, care redesena fiecare drum, clădire și copac la fiecare cadru; în dreapta este versiunea aceasta. Lucrul GPU a scăzut de nouă până la nouăsprezece ori, pentru că un cadru este acum în mare parte un transfer de tile-uri. Firul principal face puțin mai mult, pentru că simularea este mai bogată (un graf de străzi, mai multe mașini, evenimente stradale), iar tile-urile sunt desenate pe măsură ce camera ajunge la teren nou.
+
+**Munca noastră proprie**, măsurată cu [mitata](https://github.com/evanwashere/mitata) pe aceeași mașină, Bun 1.3 (`bun run bench`, trafic cu sămânță fixă, o vizualizare de 1280×800 în centru):
+
+| Ce | Timp |
+| --- | --- |
+| `Traffic.step`, 40 / 80 / 140 mașini | 183 / 322 / 470 µs |
+| `Renderer.draw`, 80 mașini, zi / noapte | 227 / 163 µs |
+| Un tile de 512 pixeli: sol / clădiri / viaducte | 389 / 483 / 406 µs |
+
+**Citiți-le cu onestitate.** Desenarea de aici rulează pe un context fără operații, deci este JavaScript-ul nostru, nu rasterizarea GPU-ului. Un tile se plătește o dată, când camera are nevoie de el prima dată; inelul din afara vizualizării este pictat în avans, în limita unui buget de 4 ms pe cadru, astfel încât zborul spre teren nou nu se blochează. Simularea reprezintă acum partea cea mai mare: la 140 de mașini ia aproximativ o jumătate de milisecundă dintr-un cadru de 16.7 ms la 60 Hz, de aceea bugetul adaptiv scalează numărul de mașini, nu doar rezoluția.
 
 ## Documentație
 
-- [Simularea](docs/simulation.md) — hashul lumii, modelul traficului și
-  anvelopa de performanță trei-straturi.
+- [Simularea](docs/simulation.md): graful de străzi, traficul și evenimentele sale și
+  limitele de performanță.
 
 ## De ce am construit asta
 
-La [Ridewolf](https://ridewolf.com) aplicația operatorului avea nevoie de un ecran de blocare care să se simtă
-viu fără a expedia active video sau a arde baterii. Un oraș procedural era răspunsul — și undeva între "mașinile ar trebui să se oprească la semafoare" și "intrările trebuie să cedeze inelului", în liniște
-a devenit o simulare de trafic cu opinii. Acum servește dublu ca demonstrația noastră preferată a performanței adaptive a pânzei.
+În [Ridewolf](https://ridewolf.com) aplicația operatorului avea nevoie de un ecran de blocare care să pară viu, fără a livra fișiere video și fără a consuma bateria. Un oraș procedural a fost răspunsul, iar undeva între „mașinile ar trebui să se oprească la semafoare” și „cei care intră trebuie să cedeze cercului”, a devenit discret o simulare de trafic cu opinii. Mai târziu a crescut în districte, autostrăzi și un schimb de noapte. Încă servește și ca demonstrația noastră preferată de performanță adaptivă a canvas-ului.
 
 ## Contribuții
 
-Contribuțiile sunt binevenite — tipuri noi de blocuri, comportamente de vehicule și palete
-în special. Vedeți [ghidul de contribuții](https://github.com/Ridewolf/.github/blob/main/CONTRIBUTING.md).
-Rulați `bun test`, `bun run lint`, `bun run typecheck` înainte de un PR. Probleme de securitate:
-[SECURITY.md](https://github.com/Ridewolf/.github/blob/main/SECURITY.md) — niciodată într-o problemă publică.
+Contribuțiile sunt binevenite: în special planuri noi de districte, comportamente ale vehiculelor, evenimente stradale și aspecte. Consultați [ghidul pentru contribuitori](https://github.com/Ridewolf/.github/blob/main/CONTRIBUTING.md). Rulați `bun test`, `bun run lint`, `bun run typecheck` înainte de un PR. Probleme de securitate: [SECURITY.md](https://github.com/Ridewolf/.github/blob/main/SECURITY.md), niciodată într-un issue public.
 
 ## Licență
 
