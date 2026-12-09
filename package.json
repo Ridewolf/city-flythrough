@@ -1,7 +1,7 @@
 {
   "name": "@ridewolf/city-flythrough",
   "version": "0.2.0",
-  "description": "A procedural city with living traffic on a 2D canvas: deterministic world generation, traffic lights, roundabouts, lane changes, and adaptive performance. Zero dependencies.",
+  "description": "A procedural city in volume with living traffic on a 2D canvas: districts of every shape, motorways and interchanges, street events, day and night, and adaptive performance. Zero dependencies.",
   "license": "MIT",
   "type": "module",
   "main": "./dist/index.js",
@@ -32,6 +32,7 @@
     "generative",
     "traffic",
     "simulation",
+    "isometric",
     "city",
     "background",
     "creative-coding"

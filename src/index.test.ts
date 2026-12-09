@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 
-import { createCityFlythrough, type OverlayFrame } from './index';
-import { agentDrawPos } from './render';
+import { agentDrawPos, createCityFlythrough, LIFT, type OverlayFrame } from './index';
 
 /**
  * The orchestrator talks to `window` and a canvas, neither of which exists under
@@ -15,18 +14,18 @@ import { agentDrawPos } from './render';
 interface Recorder {
   calls: string[];
   translates: Array<[number, number]>;
-  transforms: number;
+  transforms: Array<number[]>;
 }
 
 function recordingContext(): { ctx: CanvasRenderingContext2D; log: Recorder } {
-  const log: Recorder = { calls: [], translates: [], transforms: 0 };
+  const log: Recorder = { calls: [], translates: [], transforms: [] };
   const gradient = { addColorStop: (): void => {} };
   const ctx = new Proxy({} as Record<string, unknown>, {
     get: (_target, property: string) => {
       return (...args: unknown[]) => {
         log.calls.push(property);
         if (property === 'translate') log.translates.push([args[0] as number, args[1] as number]);
-        if (property === 'setTransform') log.transforms += 1;
+        if (property === 'setTransform') log.transforms.push(args as number[]);
         if (property.startsWith('create')) return gradient;
         if (property === 'measureText') return { width: 8 };
         return undefined;
@@ -35,6 +34,15 @@ function recordingContext(): { ctx: CanvasRenderingContext2D; log: Recorder } {
     set: () => true,
   }) as unknown as CanvasRenderingContext2D;
   return { ctx, log };
+}
+
+/** A repeatable random source (a constant one would try the same spot for every car). */
+function seeded(seed = 7): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state * 1664525 + 1013904223) >>> 0;
+    return state / 2 ** 32;
+  };
 }
 
 function fakeCanvas(ctx: CanvasRenderingContext2D): HTMLCanvasElement {
@@ -117,7 +125,7 @@ describe('onOverlay', () => {
     const frames: OverlayFrame[] = [];
 
     const fly = createCityFlythrough(fakeCanvas(ctx), {
-      rng: () => 0.5,
+      rng: seeded(),
       onOverlay: (_c, frame) => frames.push(frame),
     });
     fly.start();
@@ -134,7 +142,7 @@ describe('onOverlay', () => {
     let frame: OverlayFrame | null = null;
 
     const fly = createCityFlythrough(fakeCanvas(ctx), {
-      rng: () => 0.5,
+      rng: seeded(),
       onOverlay: (_c, f) => {
         frame = f;
       },
@@ -147,40 +155,41 @@ describe('onOverlay', () => {
     expect(f.dt).toBe(0);
     expect(f.view.width).toBe(800);
     expect(f.view.height).toBe(600);
-    // The live array, not a copy — an overlay tracking one car has to be able to
-    // notice when the sim recycles it.
-    expect(f.agents).toBe(fly.sim.agents);
+    // The live cars themselves, not copies — an overlay tracking one car has to
+    // be able to notice when the scene lets it go — and no road-works barriers.
     expect(f.agents.length).toBeGreaterThan(0);
+    for (const a of f.agents) {
+      expect(fly.traffic.agents).toContain(a);
+      expect(a.role).not.toBe('block');
+    }
     fly.destroy();
   });
 
   it('draws in world coordinates, so agentDrawPos needs no conversion', () => {
     stubWindow();
     const { ctx, log } = recordingContext();
-    let translateAtCall: [number, number] | undefined;
+    let transformAtCall: number[] | undefined;
     let frame: OverlayFrame | null = null;
 
     const fly = createCityFlythrough(fakeCanvas(ctx), {
-      rng: () => 0.5,
+      rng: seeded(),
       onOverlay: (_c, f) => {
-        // The last translate issued before this call is the one the package
-        // applied for the overlay.
-        translateAtCall = log.translates[log.translates.length - 1];
+        // The last transform set before this call is the one the scene was drawn under.
+        transformAtCall = log.transforms[log.transforms.length - 1];
         frame = f;
       },
     });
     fly.start();
 
     const f = frame as unknown as OverlayFrame;
-    expect(translateAtCall).toEqual([-f.view.left, -f.view.top]);
+    expect(transformAtCall).toEqual([1, 0, 0, 1, -f.view.left, -f.view.top]);
 
-    // Which is exactly the transform renderFrame draws the world under, so a
-    // car's painted position is usable as-is rather than viewport-adjusted.
+    // A car's painted position is its ground position lifted by its height.
     const agent = f.agents[0];
     if (!agent) throw new Error('the scene should have populated agents');
     const { px, py } = agentDrawPos(agent);
-    expect(px).toBeCloseTo(agent.x + (agent.axis === 'v' ? agent.perp : 0));
-    expect(py).toBeCloseTo(agent.y + (agent.axis === 'h' ? agent.perp : 0));
+    expect(px).toBeCloseTo(agent.x + LIFT.x * agent.z);
+    expect(py).toBeCloseTo(agent.y + LIFT.y * agent.z);
 
     fly.destroy();
   });
@@ -188,7 +197,7 @@ describe('onOverlay', () => {
   it('is optional — a scene without one still renders', () => {
     stubWindow();
     const { ctx, log } = recordingContext();
-    const fly = createCityFlythrough(fakeCanvas(ctx), { rng: () => 0.5 });
+    const fly = createCityFlythrough(fakeCanvas(ctx), { rng: seeded() });
     expect(() => fly.start()).not.toThrow();
     expect(log.calls.length).toBeGreaterThan(0);
     fly.destroy();
@@ -201,7 +210,7 @@ describe('onOverlay', () => {
     const frames: OverlayFrame[] = [];
 
     const fly = createCityFlythrough(fakeCanvas(ctx), {
-      rng: () => 0.5,
+      rng: seeded(),
       onOverlay: (_c, f) => frames.push({ ...f }),
     });
     fly.start();
@@ -229,7 +238,7 @@ describe('lifecycle', () => {
     stubWindow(false);
     const raf = stubRaf();
     const { ctx } = recordingContext();
-    const fly = createCityFlythrough(fakeCanvas(ctx), { rng: () => 0.5 });
+    const fly = createCityFlythrough(fakeCanvas(ctx), { rng: seeded() });
 
     fly.start();
     fly.start(); // no second loop
@@ -240,7 +249,7 @@ describe('lifecycle', () => {
     // A tick after stop must not draw: the loop bails on `running`.
     let drewAfterStop = false;
     const fly2 = createCityFlythrough(fakeCanvas(ctx), {
-      rng: () => 0.5,
+      rng: seeded(),
       onOverlay: () => {
         drewAfterStop = true;
       },
@@ -257,28 +266,39 @@ describe('lifecycle', () => {
     stubWindow(false);
     const raf = stubRaf();
     const { ctx } = recordingContext();
-    const fly = createCityFlythrough(fakeCanvas(ctx), { rng: () => 0.5 });
+    const fly = createCityFlythrough(fakeCanvas(ctx), { rng: seeded() });
     fly.start();
+    let ts = 0;
+    for (let i = 0; i < 5; i += 1) {
+      ts += 16;
+      raf.tick(ts);
+    }
 
-    const before = fly.sim.agents.length;
+    const before = fly.traffic.agents.length;
+    const target = fly.traffic.target;
     // dt is clamped to 50ms/frame — well past the 40ms shed threshold — so a
     // couple of seconds of these trips the runtime guard.
-    let ts = 0;
     for (let i = 0; i < 60; i += 1) {
       ts += 100;
       raf.tick(ts);
     }
-    expect(fly.sim.agents.length).toBeLessThan(before);
+    expect(fly.traffic.target).toBeLessThan(target);
+    expect(fly.traffic.agents.length).toBeLessThan(before);
     fly.destroy();
   });
 
-  it('setTheme swaps the palette without restarting the scene', () => {
+  it('setTheme swaps day and night without restarting the scene', () => {
     stubWindow();
     const { ctx } = recordingContext();
-    const fly = createCityFlythrough(fakeCanvas(ctx), { rng: () => 0.5, theme: 'dark' });
+    const fly = createCityFlythrough(fakeCanvas(ctx), { rng: seeded(), theme: 'dark' });
     fly.start();
-    expect(() => fly.setTheme('light')).not.toThrow();
-    expect(() => fly.setTheme('dark')).not.toThrow();
+    expect(fly.traffic.night).toBe(true);
+    const cars = fly.traffic.agents.slice();
+    fly.setTheme('light');
+    expect(fly.traffic.night).toBe(false);
+    expect(fly.traffic.agents).toEqual(cars);
+    fly.setTheme('dark');
+    expect(fly.traffic.night).toBe(true);
     fly.destroy();
   });
 
@@ -286,7 +306,7 @@ describe('lifecycle', () => {
     const win = stubWindow();
     const { ctx } = recordingContext();
     const canvas = fakeCanvas(ctx);
-    const fly = createCityFlythrough(canvas, { rng: () => 0.5 });
+    const fly = createCityFlythrough(canvas, { rng: seeded() });
 
     // Bigger viewport, then the event the package listens for.
     (canvas as unknown as { clientWidth: number }).clientWidth = 1600;
@@ -334,7 +354,7 @@ describe('pause when hidden', () => {
     const { ctx } = recordingContext();
     const frames: OverlayFrame[] = [];
     const fly = createCityFlythrough(fakeCanvas(ctx), {
-      rng: () => 0.5,
+      rng: seeded(),
       onOverlay: (_c, f) => frames.push({ ...f }),
     });
     fly.start();
@@ -376,7 +396,7 @@ describe('pause when hidden', () => {
     const { ctx } = recordingContext();
     let frames = 0;
     const fly = createCityFlythrough(fakeCanvas(ctx), {
-      rng: () => 0.5,
+      rng: seeded(),
       pauseWhenHidden: false,
       onOverlay: () => {
         frames += 1;
@@ -391,7 +411,7 @@ describe('pause when hidden', () => {
   });
 });
 
-describe('raster cache', () => {
+describe('tiles', () => {
   const oc = globalThis as { OffscreenCanvas?: unknown };
   const originalOc = oc.OffscreenCanvas;
   afterEach(() => {
@@ -414,20 +434,21 @@ describe('raster cache', () => {
       }
     };
     const { ctx, log } = recordingContext();
-    const fly = createCityFlythrough(fakeCanvas(ctx), { rng: () => 0.5 });
+    const fly = createCityFlythrough(fakeCanvas(ctx), { rng: seeded() });
     fly.start();
     expect(made.length).toBeGreaterThan(0);
     expect(log.calls).toContain('drawImage');
-    expect(log.calls).not.toContain('arcTo'); // no building is drawn on screen
+    // No road markings are drawn on screen: they are in the tiles.
+    expect(log.calls).not.toContain('setLineDash');
     fly.destroy();
 
     // And plain drawing when asked to skip the cache.
     made.length = 0;
     const plain = recordingContext();
-    const uncached = createCityFlythrough(fakeCanvas(plain.ctx), { rng: () => 0.5, cache: false });
+    const uncached = createCityFlythrough(fakeCanvas(plain.ctx), { rng: seeded(), cache: false });
     uncached.start();
     expect(made).toHaveLength(0);
-    expect(plain.log.calls).toContain('arcTo');
+    expect(plain.log.calls).toContain('setLineDash');
     uncached.destroy();
   });
 });
