@@ -1,6 +1,6 @@
 {
   "name": "@ridewolf/city-flythrough",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "A procedural city in volume with living traffic on a 2D canvas: districts of every shape, motorways and interchanges, street events, day and night, and adaptive performance. Zero dependencies.",
   "license": "MIT",
   "type": "module",
