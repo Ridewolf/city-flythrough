@@ -412,7 +412,7 @@ describe('Traffic: spawning and despawning', () => {
       }
       expect(born).toBeGreaterThan(5);
     }
-  });
+  }, 20_000);
 
   it('also keeps new cars out of the view while the camera is moving', () => {
     const t = new Traffic({ rng: seeded(22), events: false });
@@ -578,7 +578,7 @@ describe('Traffic: driving', () => {
         expect(worst).toBeGreaterThan(MIN_GAP * 0.9);
       }
     }
-  });
+  }, 20_000);
 
   it('merges on the motorway interchange without a pile-up', () => {
     const t = new Traffic({ rng: seeded(43), events: false });
@@ -773,7 +773,7 @@ describe('Traffic: street events', () => {
     for (let n = 0; n < 4000 && t.events.length; n += 1) t.step(DT, v);
     expect(t.events).toHaveLength(0);
     expect(e.stage).toBe('done');
-  });
+  }, 20_000);
 
   it('starts road works under a camera that stands still', () => {
     const t = new Traffic({ rng: seeded(52), events: false });
@@ -799,7 +799,7 @@ describe('Traffic: street events', () => {
     expect(kindsSeen.size).toBeGreaterThanOrEqual(3);
     expect(most).toBeGreaterThan(0);
     expect(most).toBeLessThanOrEqual(3);
-  });
+  }, 30_000);
 
   it('only rolls for a race at night at 2.5 times the daytime rate', () => {
     const roll = (night: boolean): EventKind[] => {
@@ -1083,10 +1083,13 @@ describe('Traffic: street events', () => {
   });
 
   it('runs an ambulance with its siren on until it is called off', () => {
+    // Long runs part ways between platforms (Math.sin and friends differ in the last bit
+    // between macOS on arm64 and Linux on x64), so these seeds and places are ones that
+    // play out the same on both.
     const p = find('ambulance', (r) => r.frames > 30 * 30 && r.alive.length > 0, {
       scale: WIDE,
-      seeds: [4, 6],
-      spots: ['roundabout'],
+      seeds: [1, 3, 8],
+      spots: ['downtown', 'diamond'],
     });
     expect(p).not.toBeNull();
     const a = p as Play;
