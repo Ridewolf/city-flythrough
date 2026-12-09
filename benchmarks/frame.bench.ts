@@ -1,20 +1,28 @@
 /**
- * The backdrop claims it scales itself to the device, so the interesting number
- * is the per-frame cost at a given entity count — that is what the adaptive
- * budget actually trades away.
+ * Where a frame's time goes, measured without a GPU:
  *
  *   bun run bench
  *
- * The simulation runs headlessly with a seeded RNG; rendering runs against a
- * no-op context, so this measures our own work rather than the GPU's.
+ * - `Traffic.step` at a few car counts: the simulation, street events included.
+ * - `Renderer.draw` over painted tiles: what every frame pays (cars, lights,
+ *   traffic lights, events, clouds, the tile blits).
+ * - One tile of each layer: what the camera pays, spread over frames, as it
+ *   flies into new ground.
+ *
+ * Drawing runs against a no-op context, so this is our own work, not the
+ * browser's rasteriser: use a CDP trace in Chrome for that.
  */
 import { bench, boxplot, run, summary } from 'mitata';
-import { PALETTE_DARK, renderFrame, type Scene } from '../src/render';
-import { Sky } from '../src/sky';
-import { TrafficSim, type Viewport } from '../src/traffic';
-import { hash, roadInfo } from '../src/world';
+import { Clouds } from '../src/clouds';
+import { Traffic, type Viewport } from '../src/drive';
+import { DAY, NIGHT } from '../src/look';
+import { buildingPainter, deckPainter, groundPainter } from '../src/paint';
+import { Renderer } from '../src/scene';
+import type { CanvasFactory } from '../src/tiles';
 
-const VIEW: Viewport = { left: 0, top: 0, width: 1280, height: 800 };
+/** Downtown, then a cloverleaf with viaducts. */
+const VIEW: Viewport = { left: 2911 - 640, top: 4714 - 400, width: 1280, height: 800 };
+const DECKS: Viewport = { left: 4171 - 256, top: 3432 - 256, width: 512, height: 512 };
 
 function seededRng(seed: number): () => number {
   let state = seed >>> 0;
@@ -22,13 +30,6 @@ function seededRng(seed: number): () => number {
     state = (state * 1664525 + 1013904223) >>> 0;
     return state / 2 ** 32;
   };
-}
-
-function simWith(agents: number): TrafficSim {
-  const sim = new TrafficSim({ rng: seededRng(1) });
-  for (let i = 0; i < agents; i += 1) sim.agents.push(sim.makeAgent(VIEW));
-  for (let step = 0; step < 60; step += 1) sim.step(1 / 60, VIEW); // settle into traffic
-  return sim;
 }
 
 /** A context that accepts every call and does nothing — measures our own work. */
@@ -44,40 +45,51 @@ function noopContext(): CanvasRenderingContext2D {
   }) as unknown as CanvasRenderingContext2D;
 }
 
-const COUNTS = [40, 120, 300];
-const SIMS = new Map(COUNTS.map((count) => [count, simWith(count)]));
-const sky = new Sky({ rng: seededRng(2) });
-sky.populate(VIEW, 10);
 const ctx = noopContext();
+const factory: CanvasFactory = (width, height) =>
+  ({ width, height, getContext: () => noopContext() }) as unknown as OffscreenCanvas;
 
-function sceneOf(sim: TrafficSim): Scene {
-  return {
-    agents: sim.agents,
-    incidents: sim.incidents,
-    clouds: sky.clouds,
-    aircraft: sky.aircraft,
-    elapsed: sim.elapsed,
-  };
+function trafficWith(cars: number): Traffic {
+  const t = new Traffic({ rng: seededRng(1) });
+  t.target = cars;
+  for (let step = 0; step < 240; step += 1) t.step(1 / 60, VIEW); // settle into traffic
+  return t;
 }
+
+const COUNTS = [40, 80, 140];
+const TRAFFIC = new Map(COUNTS.map((count) => [count, trafficWith(count)]));
+const clouds = new Clouds({ rng: seededRng(2) });
+clouds.update(0, VIEW);
 
 boxplot(() => {
   summary(() => {
     for (const count of COUNTS) {
-      const sim = SIMS.get(count) as TrafficSim;
-      bench(`sim.step · ${count} cars`, () => sim.step(1 / 60, VIEW)).gc('inner');
-      bench(`renderFrame · ${count} cars`, () => {
-        renderFrame(ctx, PALETTE_DARK, VIEW, sceneOf(sim));
-      }).gc('inner');
+      const t = TRAFFIC.get(count) as Traffic;
+      bench(`Traffic.step · ${count} cars`, () => t.step(1 / 60, VIEW)).gc('inner');
+    }
+    for (const [name, look] of [
+      ['day', DAY],
+      ['night', NIGHT],
+    ] as const) {
+      const r = new Renderer(look, factory);
+      const t = TRAFFIC.get(80) as Traffic;
+      r.draw(ctx, VIEW, t, clouds); // paint the tiles once
+      bench(`Renderer.draw · 80 cars · ${name}`, () => r.draw(ctx, VIEW, t, clouds)).gc('inner');
     }
 
-    // The world is a pure function of coordinates — this is what makes the
-    // camera able to fly anywhere without storing anything. The arguments vary
-    // per iteration on purpose: with a constant the JIT hoists the call out of
-    // the loop and the "measurement" becomes 400 picoseconds of nothing.
-    let line = 0;
-    bench('roadInfo (world lookup)', () => roadInfo('h', line++ & 1023)).gc('inner');
-    let cell = 0;
-    bench('hash (world primitive)', () => hash(cell++ & 1023, cell & 511)).gc('inner');
+    // A tile is 512 device px; at DPR 2 that is 256 world px. The rectangle
+    // moves per iteration so nothing is hoisted or cached across runs.
+    let n = 0;
+    const tile = (): Viewport => {
+      n += 1;
+      return { left: VIEW.left + (n % 5) * 256, top: VIEW.top + ((n >> 3) % 3) * 256, width: 256, height: 256 };
+    };
+    const ground = groundPainter(NIGHT);
+    const buildings = buildingPainter(NIGHT);
+    const decks = deckPainter(DAY, 2);
+    bench('tile · ground', () => ground(ctx, tile())).gc('inner');
+    bench('tile · buildings', () => buildings(ctx, tile())).gc('inner');
+    bench('tile · viaducts', () => decks(ctx, DECKS)).gc('inner');
   });
 });
 
