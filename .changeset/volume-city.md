@@ -2,7 +2,7 @@
 '@ridewolf/city-flythrough': minor
 ---
 
-A new city, drawn in volume, and a frame that costs a tenth of what it did.
+A new city, drawn in volume, and a frame that costs the GPU a tenth of what it did.
 
 **The look.** The city is seen from above at a slight angle: buildings stand up with
 walls and roofs, cars pass behind them, and motorways ride on viaducts above the streets.
