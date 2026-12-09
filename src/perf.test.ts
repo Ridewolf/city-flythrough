@@ -54,7 +54,8 @@ describe('measurePerfFactor', () => {
     const code = `${setup}
       const { measurePerfFactor } = await import(${JSON.stringify(`${import.meta.dir}/perf.ts`)});
       console.log(JSON.stringify([measurePerfFactor(), measurePerfFactor()]));`;
-    const out = Bun.spawnSync(['bun', '-e', code]);
+    // The running Bun itself, not whatever `bun` is on PATH (there may be none).
+    const out = Bun.spawnSync([process.execPath, '-e', code]);
     return JSON.parse(out.stdout.toString()) as number[];
   }
 
