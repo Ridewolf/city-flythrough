@@ -1,8 +1,8 @@
 <!-- docs-i18n: generated translation — do not edit by hand.
      locale: de
-     source: README.md (a549b5879222938d)
-     model: claude-haiku-4.5
-     generated: 2026-07-31T15:09:55.035Z
+     source: README.md (ce5b8e633fc3e66e)
+     model: claude-haiku-5-5
+     generated: 2026-12-09T16:08:24.827Z
      Edit README.md and re-run `docs-i18n translate` instead. -->
 
 > 🌐 This is a generated translation. The canonical document is [README.md](../../../README.md).
@@ -17,9 +17,9 @@
     <img src="https://raw.githubusercontent.com/Ridewolf/city-flythrough/main/docs/logo-dark.png" alt="Ridewolf" width="260">
   </picture>
   <h1>@ridewolf/city-flythrough</h1>
-  <p>Eine prozedurale Stadt mit lebendigem Verkehr auf einer ebenen 2D-Leinwand.<br>
-  Deterministische Weltgenerierung, echte Ampeln und Kreisverkehre,<br>
-  Spurdisziplin und adaptive Performance. Keine Abhängigkeiten.</p>
+  <p>Eine prozedural erzeugte Stadt im Volumen, mit lebendem Verkehr, auf einer einfachen 2D-Zeichenfläche.<br>
+  Stadtviertel jeder Form, Autobahnen und Knotenpunkte, Straßenereignisse,<br>
+  Tag und Nacht sowie adaptive Performance. Keine Abhängigkeiten.</p>
 </div>
 
 <p align="center">
@@ -35,20 +35,16 @@
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/Ridewolf/city-flythrough/main/docs/demo.gif" width="680"
-       alt="The camera drifting over the procedural city: cars queue at traffic lights, circulate roundabouts and change lanes">
+       alt="The camera drifting over the city by day, then by night: towers standing up from their blocks, a motorway on a viaduct, cars queueing at lights">
 </p>
 
-Eine Kamera driftet über eine endlose Stadt. Straßen haben Breiten und Geschwindigkeitsbegrenzungen;
-Autos halten ihre Spuren, warten an roten Ampeln, weichen in Kreisverkehre aus, planen richtige Abbiegekurven,
-brechen gelegentlich zusammen und verstopfen eine Spur. Blöcke sind Gebäude, Parks und Plätze.
-Wolken ziehen vorbei; sehr selten fliegt ein Flugzeug vorbei. Nichts davon wird aufgezeichnet oder gefälscht —
-es ist eine **echte Mikro-Simulation** über eine Welt, die eine reine Funktion von Koordinaten ist, daher läuft
-sie für immer in wenigen Kilobytes und wiederholt sich niemals.
+Eine Kamera gleitet über eine endlose Stadt, von oben und leicht schräg betrachtet, sodass sich die Gebäude mit Wänden und Dächern erheben und die Autos hinter ihnen vorbeifahren. Stadtviertel sind Polygone jeder Form: ein runder mit Ringstraßen und Boulevards, dreieckige Blöcke, ein Raster, das von einer Diagonale durchschnitten wird, eine Altstadt mit einem Fußgängerzentrum, Vororte aus Schleifen und Sackgassen, Industriegebiete, Parks. Autobahnen ziehen auf Viadukten über sie hinweg, mit Raute- und Kleeblattknoten. Autos halten sich an ihre Spuren, stehen an roten Ampeln, lassen an Kreisverkehren anderen den Vortritt und fädeln von den Rampen ein. Hin und wieder passiert etwas: eine Panne und ein Abschleppwagen, ein Unfall mit Polizei und Krankenwagen, ein Brand, eine Polizeiverfolgung, ein Straßenrennen, Straßenbauarbeiten. Tagsüber ist es ein sonnenbeschienenes Modell; nachts leuchten Fenster, Straßenlaternen und Scheinwerfer auf.
 
-Gebaut als Lock-Screen-Hintergrund für eine Production Mobilitäts-App; extrahiert, weil sich herausgestellt hat,
-dass es die unterhaltsame Art von Engineering ist, die es sich zu teilen lohnt.
+Nichts davon wird aufgezeichnet oder vorgetäuscht. Es ist eine **echte Mikrosimulation** über einer Welt, die eine reine Funktion der Koordinaten ist, sodass sie endlos läuft, nichts speichert und sich nie wiederholt.
 
-## Quickstart
+Entstanden als Hintergrund für den Sperrbildschirm einer produktiven Mobilitäts-App; herausgelöst, weil sich zeigte, dass es die unterhaltsame Art von Ingenieursarbeit ist, die man teilen sollte.
+
+## Schnellstart
 
 ```bash
 bun add @ridewolf/city-flythrough
@@ -58,87 +54,101 @@ bun add @ridewolf/city-flythrough
 import { createCityFlythrough } from '@ridewolf/city-flythrough';
 
 const flythrough = createCityFlythrough(document.querySelector('canvas'), {
-  theme: 'dark',      // or 'light'; switchable live via setTheme()
-  minimal: false,     // true → lighter budgets for background use
+  theme: 'dark',      // the city at night; 'light' is the city by day. Switch live with setTheme()
+  minimal: false,     // true → fewer cars, no street events, 30 fps: for a quiet background
 });
 flythrough.start();
 ```
 
-Oder führe die gebündelte Demo aus: `bun run build && bunx serve .` →
+Oder die mitgelieferte Demo starten: `bun run build && bunx serve .` →
 [examples/demo.html](examples/demo.html).
 
-## Was macht es interessant
+## Was es interessant macht
 
-- **Deterministische Welt** — jede Straßenklasse, jeder Block, Kreisverkehr und jede Ampelphase ist
-  ein Hash ihrer Gitterkoordinaten. Die Kamera kann überall hinfliegen und zurückkommen;
-  nichts wird gespeichert, nichts driftet.
-- **Ehrlicher Verkehr** — Fahrzeugfolge mit Warteschlangen-Kompression, asymptotisches Bremsen zu
-  Stopplinien, Kreisverkehr-Ausweichkurven, Spurachse-Abbiegekurven, die die Gegenseite nie kreuzen,
-  Lückenkontrolle beim Spurwechsel, seltene Auf-der-Spur-Pannen.
-- **Adaptive Performance** — ein Microbenchmark bei Mount-Zeit skaliert Entity-Budgets und
-  den DPR-Cap zum Gerät (0,25×–1,2×); ein Runtime-Guard wirft Autos ab, wenn Thermals doch zuschlagen;
-  ein Frame-Cap stoppt 120-Hz-Panels, damit sie nicht das Vierfache für ein langsames Schwenken bezahlen.
-  `prefers-reduced-motion` rendert einen einzelnen statischen Frame.
-- **Testbar von Konstruktion** — die ganze Zufälligkeit fließt durch einen injizierten RNG. Die
-  Suite fährt Seed-Simulationen und behauptet echte Invarianten: Ampeln sind nie gleichzeitig grün,
-  Autos überlappen sich nie, Kreisverkehre fangen niemanden, ein 3600-Schritt-Durchsoak bleibt
-  endlich und spurdiszipliniert.
+- **Ein Straßengraph statt eines Rasters.** Stadtviertel sind die Zellen eines Voronoi-Diagramms über leicht verschobenen Keimpunkten, und jedes legt seine Straßen nach einem eigenen Plan an: radial, dreieckig, Raster, Altstadt, Vorort, Industrie, Park. Die Boulevards dazwischen treffen sich in Y- und X-Kreuzungen unter ungleichmäßigen Winkeln. Ein Stadtviertel wird nur aus seinem eigenen Keimpunkt und dem seiner Nachbarn aufgebaut, sodass jeder Teil des endlosen Graphen in beliebiger Reihenfolge neu erstellt werden kann und dasselbe Ergebnis liefert.
+- **Autobahnen und Knotenpunkte.** Zwei Familien von Viadukten auf zwei Ebenen. Wo eine Autobahn einen Boulevard kreuzt, kann sie sich in einen Rautenknoten mit signalisierten Kreuzungen darunter absenken; wo sich zwei Autobahnen treffen, entsteht ein Kleeblatt, dessen Schleifen sanft in den Kreis übergehen und dessen Rampen bündig in die Fahrbahn einmünden.
+- **Volumen.** Ein Bild wird in Schichten gezeichnet, von unten nach oben: der Boden, die Autos auf Straßenniveau, die Gebäude (die die Autos hinter sich verbergen), die untere Ebene und ihre Autos, die obere Ebene und ihre Autos, dann Rauch und Wolken.
+- **Ehrlicher Verkehr.** Spuren mit Verbindungskurven durch jede Kreuzung, Hinterherfahren, rote Ampeln, Vortritt an T-Kreuzungen und Kreisverkehren, lückengeprüfte Einfädelungen und Spurwechsel, Anhalten am Straßenrand für Sirenen. Autos und Wolken erscheinen und verschwinden nur außerhalb des Bildausschnitts, sodass auf dem Bildschirm nichts plötzlich auftaucht oder verschwindet.
+- **Straßenereignisse.** Zufällig, einige pro Minute: eine Panne, ein Unfall, ein Brand, eine Polizeiverfolgung, ein Straßenrennen, ein Krankenwageneinsatz, Straßenbauarbeiten, die eine Spur sperren. Einsatzkräfte fahren den Ort entlang des Graphen an. `events: false` schaltet sie ab; `minimal` ebenso.
+- **Schnell, weil das meiste stillsteht.** Der Boden, die Gebäude und die Viadukte werden einmal in Kacheln gezeichnet und mit Subpixel-Versatz übertragen, sodass die Kamera gleitet, ohne zu ruckeln; Leuchteffekte und Wolken sind Sprites. Dazu kommen: ein Benchmark beim Start, der Verkehr und die DPR-Obergrenze an das Gerät anpasst, eine Laufzeitwache, die bei Überhitzung Autos entfernt, eine Bildratenbegrenzung, eine Pause, solange die Zeichenfläche verdeckt ist, und ein einziges statisches Bild unter `prefers-reduced-motion`.
+- **Testbar von Grund auf.** Alle Zufallswerte laufen über einen injizierten RNG. Die Testsuite startet Verkehr mit festem Seed und prüft echte Invarianten: Ampeln zeigen nie zwei sich kreuzenden Straßen gleichzeitig Grün, kein Auto und keine Wolke entsteht oder verschwindet innerhalb der Ansicht, Einsatzkräfte treffen von außerhalb des Bildschirms ein, jede Ereignisart läuft ab und wird beendet, und ein Einfädeln am Kleeblatt staut sich nicht.
 
 ## API
 
 | Export | Zweck |
 | --- | --- |
-| `createCityFlythrough(canvas, options)` | Der vollständige Hintergrund: `start` / `stop` / `setTheme` / `destroy`, plus Live-`sim` und `sky` Handles. |
-| `TrafficSim`, `Sky` | Die Simulationsebenen, kopflos verwendbar (so laufen die Tests sie). |
-| `renderFrame`, `PALETTE_DARK`, `PALETTE_LIGHT` | Der Renderer und Themen — bring deine eigene Schleife oder Palette. |
-| `roadInfo`, `lightGreen`, `hash`, ... | Die deterministischen Weltfunktionen, einzeln exportiert. |
-| `measurePerfFactor`, `dprCapFor` | Der Device-Benchmark, wiederverwendbar für jede Canvas-Szene. |
+| `createCityFlythrough(canvas, options)` | Der vollständige Hintergrund: `start` / `stop` / `setTheme` / `destroy`, plus die laufenden Handles `traffic` und `clouds`. |
+| `Traffic`, `Clouds` | Die Simulation, ohne Grafikausgabe nutzbar (so laufen die Tests). |
+| `Renderer`, `DAY`, `NIGHT` | Der Renderer und die zwei Darstellungen: eigene Schleife mitbringen oder eigenes `Look`. |
+| `net`, `Net` | Der Straßengraph: Straßen, Kreuzungen, Spuren als reine Funktionen der Position. |
+| `TileLayer`, `defaultCanvasFactory` | Der Kachel-Cache, wiederverwendbar für jede unbewegte Ebene. |
+| `measurePerfFactor`, `dprCapFor` | Der Gerätebenchmark, wiederverwendbar für jede Zeichenflächen-Szene. |
+| `agentDrawPos` | Wo ein Auto in Weltkoordinaten gezeichnet wird, für Overlays, die mit dem Renderer übereinstimmen müssen. |
 
-Optionen: `minimal`, `theme` / `palette`, `rng` (deterministische Szenen) und
-`respectReducedMotion`.
+Optionen: `minimal`, `theme` / `look`, `events`, `rng` (deterministische Szenen),
+`respectReducedMotion`, `cache`, `pauseWhenHidden` und `onOverlay`.
+
+### Zeichnen über der Szene
+
+`onOverlay` läuft einmal pro gerendertem Bild, nach der Szene, mit dem Kontext bereits in **Weltkoordinaten**, sodass `agentDrawPos(car)` genau dort landet, wo dieses Auto gezeichnet wurde, ganz ohne Viewport-Rechnung:
+
+```ts
+createCityFlythrough(canvas, {
+  onOverlay: (ctx, { dt, agents }) => {
+    const car = agents[0];
+    if (!car) return;
+    const { px, py } = agentDrawPos(car);
+    ctx.fillText('42 km/h', px, py - 14);
+  },
+});
+```
+
+Die Transformation besteht aus einer Skalierung für das Gerät und einer Verschiebung, sodass Text und Linienbreiten ihre CSS-Pixelgrößen behalten. Alles, was über Bilder hinweg bestehen bleibt, sollte bei `dt` voranschreiten und sein Objekt loslassen, sobald es `agents` verlässt: Autos werden freigegeben, sobald sie außerhalb des Bildschirms sind, und ein Handle, das darüber hinaus behalten wird, heftet ein Overlay an ein Auto, das die Szene nicht mehr zeichnet.
+
+### Upgrade von 0.2
+
+Die darunterliegende Stadt ist neu, daher hat sich die Low-Level-API geändert; die eigene API des Hintergrunds nicht. `createCityFlythrough`, `theme`, `setTheme`, `minimal`, `onOverlay`, `agentDrawPos` sowie die `color` und `mode` eines Agenten funktionieren wie bisher.
+
+- `fly.sim` ist jetzt `fly.traffic`, und `fly.sky` ist `fly.clouds`.
+- Die Option `palette` heißt jetzt `look` (ein `Look`, etwa `DAY` oder `NIGHT`).
+- Die Rasterwelt und ihr Renderer sind entfallen: `TrafficSim`, `Sky`, `renderFrame`,
+  `PALETTE_DARK`, `PALETTE_LIGHT`, `roadInfo`, `lightGreen`, `blockKind` und die übrigen Rasterfunktionen. Verwenden Sie stattdessen `Traffic`, `Clouds`, `Renderer` und `net`.
+- Es gibt keine Flugzeuge mehr.
 
 ## Performance
 
-Gemessen mit [mitata](https://github.com/evanwashere/mitata) auf einem Apple M4, Bun 1.3
-(`bun run bench`, Seed-Simulation, 1280×800 Viewport):
+**Im Browser.** Chrome auf einem Apple M4, eine CDP-Trace der echten Bildschleife, Zeit pro Bild auf jedem Thread, fünf Sekunden pro Lauf:
 
-| Autos auf dem Bildschirm | `sim.step` | `renderFrame` (JS-Seite) |
-| --- | --- | --- |
-| 40 | 5,5 µs | 74 µs |
-| 120 | 19,1 µs | 76 µs |
-| 300 | 54,9 µs | 94 µs |
+| Szene | GPU-Prozess | Haupt-Thread | Verworfene Bilder |
+| --- | --- | --- | --- |
+| Laptop 1440×900 @2×, Nacht | 16.2 → 1.7 ms | 0.7 → 1.8 ms | 9 → 0 |
+| Laptop 1440×900 @2×, Tag | 15.7 → 1.8 ms | 0.7 → 1.7 ms | 10 → 0 |
+| Telefon 390×844 @3×, CPU 4× verlangsamt | 8.4 → 0.4 ms | 1.3 → 1.6 ms | 0 → 0 |
 
-Plus die Weltfunktionen, auf die die Kamera ständig lehnt: `roadInfo` ≈ 3,6 ns, `hash` ≈ 7,3 ns
-pro Aufruf — billig genug, dass nichts Caching braucht, weshalb überall hinfliegen und zurückkommen
-kostet nichts und speichert nichts.
+Links vom Pfeil steht 0.2, das jede Straße, jedes Gebäude und jeden Baum bei jedem Bild neu zeichnete; rechts steht diese Version. Die GPU-Arbeit fiel um das Neun- bis Neunzehnfache, weil ein Bild jetzt größtenteils aus Kachelübertragungen besteht. Der Haupt-Thread leistet etwas mehr, weil die Simulation reichhaltiger ist (ein Straßengraph, mehr Autos, Straßenereignisse) und Kacheln gezeichnet werden, sobald die Kamera neues Gelände erreicht.
 
-**Lies diese ehrlich.** `renderFrame` hier läuft gegen einen No-Op-Kontext, daher ist die Tabelle
-*unsere* Pro-Frame-Arbeit, nicht der GPU-Rasterisierung — auf einem echten Gerät dominiert die
-Fill-Rate, und genau dafür existiert der DPR-Cap. Die Verdreifachung des Verkehrs multipliziert
-die Simulationskosten um zehn, aber bewegt die Zeichnungskosten kaum, weil die Stadt selbst
-(Straßen, Blöcke, Bäume) die meisten Frames ist. Sogar bei 300 Autos ist die JS-Seite eines
-Frames ~0,15 ms gegen ein 16,7 ms Budget bei 60 Hz, daher ist das adaptive Budget für schwache
-GPUs und thermische Drosselung da, nicht für die Mathematik.
+**Eigene Arbeit**, gemessen mit [mitata](https://github.com/evanwashere/mitata) auf demselben Rechner, Bun 1.3 (`bun run bench`, Verkehr mit festem Seed, eine Ansicht von 1280×800 im Stadtzentrum):
+
+| Was | Zeit |
+| --- | --- |
+| `Traffic.step`, 40 / 80 / 140 Autos | 183 / 322 / 470 µs |
+| `Renderer.draw`, 80 Autos, Tag / Nacht | 227 / 163 µs |
+| Eine Kachel mit 512 Pixeln: Boden / Gebäude / Viadukte | 389 / 483 / 406 µs |
+
+**Ehrlich gelesen.** Das Zeichnen hier läuft gegen einen No-op-Kontext, es ist also unser JavaScript, nicht die Rasterisierung der GPU. Eine Kachel wird einmal bezahlt, wenn die Kamera sie zum ersten Mal braucht; der Ring direkt außerhalb der Ansicht wird innerhalb eines Budgets von 4 ms pro Bild im Voraus gezeichnet, sodass der Flug in neues Gelände nicht ins Stocken gerät. Die Simulation ist inzwischen der größere Anteil: bei 140 Autos braucht sie etwa eine halbe Millisekunde eines 16.7-ms-Bildes bei 60 Hz, weshalb das adaptive Budget die Anzahl der Autos skaliert, nicht nur die Auflösung.
 
 ## Dokumentation
 
-- [Die Simulation](docs/simulation.md) — das Welt-Hashing, das Verkehrsmodell und
-  die dreischichtige Performance-Umhüllung.
+- [Die Simulation](docs/simulation.md): der Straßengraph, der Verkehr und seine Ereignisse sowie
+  der Performance-Rahmen.
 
 ## Warum wir das gebaut haben
 
-Bei [Ridewolf](https://ridewolf.com) brauchte die Operator-App einen Lock-Screen, der lebendig wirkt,
-ohne Video-Assets zu versenden oder Batterien zu belasten. Eine prozedurale Stadt war die
-Antwort — und irgendwo zwischen „Autos sollten bei Ampeln anhalten" und „Einfahrer müssen dem Ring weichen",
-wurde es leise zu einer Verkehrssimulation mit Meinungen. Sie dient jetzt auch als unsere liebste
-Demo adaptiver Canvas-Performance.
+Bei [Ridewolf](https://ridewolf.com) brauchte die Betreiber-App einen Sperrbildschirm, der lebendig wirkte, ohne Videodateien auszuliefern oder Akkus zu verbrauchen. Eine prozedurale Stadt war die Antwort, und irgendwo zwischen „Autos sollten an Ampeln halten“ und „Einfahrende müssen dem Ring Vorfahrt geben“ wurde sie unbemerkt zu einer Verkehrssimulation mit eigenen Ansichten. Später kamen Stadtviertel, Autobahnen und eine Nachtschicht hinzu. Sie dient weiterhin als unsere liebste Demo für adaptive Canvas-Performance.
 
-## Beitragen
+## Mitwirken
 
-Beiträge willkommen — neue Block-Typen, Fahrzeug-Verhaltensweisen und Paletten
-besonders. Siehe den [Contributing Guide](https://github.com/Ridewolf/.github/blob/main/CONTRIBUTING.md).
-Führe `bun test`, `bun run lint`, `bun run typecheck` vor einem PR aus. Sicherheitsprobleme:
-[SECURITY.md](https://github.com/Ridewolf/.github/blob/main/SECURITY.md) — niemals in einem öffentlichen Issue.
+Beiträge sind willkommen, besonders neue Stadtviertelpläne, Fahrzeugverhalten, Straßenereignisse und Darstellungen. Siehe den [Leitfaden für Beiträge](https://github.com/Ridewolf/.github/blob/main/CONTRIBUTING.md). Vor einem PR bitte `bun test`, `bun run lint`, `bun run typecheck` ausführen. Sicherheitsprobleme: [SECURITY.md](https://github.com/Ridewolf/.github/blob/main/SECURITY.md), niemals in einem öffentlichen Issue.
 
 ## Lizenz
 
